@@ -6,6 +6,8 @@ import vm from 'node:vm';
 import ts from 'typescript';
 
 const exports = {};
+let states = [];
+let cursor = 0;
 vm.runInNewContext(
   ts.transpileModule(fs.readFileSync('src/components/BookCard.tsx', 'utf8'), {
     compilerOptions: {
@@ -16,12 +18,26 @@ vm.runInNewContext(
   {
     exports,
     require: (name) =>
-      name === 'react/jsx-runtime'
+      name === 'react'
         ? {
-            jsx: (type, props) => ({ type, props }),
-            jsxs: (type, props) => ({ type, props }),
+            useState(initial) {
+              const index = cursor++;
+              if (!(index in states)) states[index] = initial;
+              return [
+                states[index],
+                (value) => {
+                  states[index] = value;
+                },
+              ];
+            },
+            useCallback: (callback) => callback,
           }
-        : { default: 'a' },
+        : name === 'react/jsx-runtime'
+          ? {
+              jsx: (type, props) => ({ type, props }),
+              jsxs: (type, props) => ({ type, props }),
+            }
+          : { default: 'a' },
   },
 );
 
@@ -31,7 +47,7 @@ function nodes(tree) {
   return [tree, ...nodes(tree.props?.children)];
 }
 
-test('all shared book covers fit the full image without cropping', () => {
+test('all book views delegate cover rendering to the shared shape', () => {
   for (const file of [
     'src/components/BookCard.tsx',
     'src/components/BookSearchResultRow.tsx',
@@ -44,39 +60,61 @@ test('all shared book covers fit the full image without cropping', () => {
       true,
       ts.ScriptKind.TSX,
     );
-    let images = 0;
-    function visit(node, inBook = false) {
-      const isBook =
-        inBook ||
-        (ts.isJsxElement(node) &&
-          node.openingElement.tagName.getText(source) === 'BookShape');
+    let covers = 0;
+    function visit(node) {
       if (
-        isBook &&
-        ts.isJsxSelfClosingElement(node) &&
-        node.tagName.getText(source) === 'img'
+        (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+        node.tagName.getText(source) === 'BookShape'
       ) {
-        images++;
-        const attribute = node.attributes.properties.find(
-          (item) =>
-            ts.isJsxAttribute(item) &&
-            item.name.getText(source) === 'className',
-        );
-        assert.ok(
-          attribute?.initializer && ts.isStringLiteral(attribute.initializer),
-          file,
-        );
-        assert.match(attribute.initializer.text, /\bobject-contain\b/, file);
-        assert.doesNotMatch(
-          attribute.initializer.text,
-          /\bobject-cover\b/,
-          file,
-        );
+        if (
+          node.attributes.properties.some(
+            (item) =>
+              ts.isJsxAttribute(item) &&
+              item.name.getText(source) === 'coverUrl',
+          )
+        )
+          covers++;
       }
-      ts.forEachChild(node, (child) => visit(child, isBook));
+      ts.forEachChild(node, visit);
     }
     visit(source);
-    assert.ok(images > 0, file);
+    assert.ok(covers > 0, file);
   }
+});
+
+test('frame fits portrait, square, landscape and cached covers without letterboxing', () => {
+  states = [];
+  const props = { coverUrl: '/cover.jpg', title: 'Book' };
+  const render = (input = props) => {
+    cursor = 0;
+    return exports.BookShape(input);
+  };
+  for (const [width, height] of [
+    [363, 533],
+    [800, 800],
+    [1200, 600],
+  ]) {
+    const image = nodes(render()).find((node) => node.type === 'img');
+    assert.ok(image);
+    assert.match(image.props.className, /object-contain/);
+    image.props.onLoad({
+      currentTarget: { naturalWidth: width, naturalHeight: height },
+    });
+    const frame = nodes(render()).find((node) => node.props?.style?.width);
+    const w = parseFloat(frame.props.style.width);
+    const h = parseFloat(frame.props.style.height);
+    assert.ok(Math.abs((w / h) * (5 / 6) - width / height) < 0.000001);
+    assert.ok(w <= 100 && h <= 100);
+  }
+  const nextProps = { ...props, coverUrl: '/new.jpg' };
+  nodes(render(nextProps))
+    .find((node) => node.type === 'img')
+    .props.ref({ naturalWidth: 400, naturalHeight: 600 });
+  const frame = nodes(render(nextProps)).find(
+    (node) => node.props?.style?.width,
+  );
+  assert.equal(parseFloat(frame.props.style.height), 100);
+  assert.equal(parseFloat(frame.props.style.width), 80);
 });
 
 test('shared book keeps its footprint and supplied cover exactly once', () => {
@@ -111,7 +149,7 @@ test('card preserves book link, metadata, cover and empty-cover states', () => {
   const elements = nodes(tree);
   assert.equal(tree.props.href, '/books/42');
   assert.equal(
-    elements.find((node) => node.type === 'img').props.src,
+    elements.find((node) => node.type === exports.BookShape).props.coverUrl,
     book.coverUrl,
   );
   assert.ok(

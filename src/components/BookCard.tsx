@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+'use client';
+
+import { useCallback, useState, type ReactNode } from 'react';
 
 import Link from 'next/link';
 
@@ -9,15 +11,51 @@ export interface BookCardData {
   coverUrl: string | null;
 }
 
-export function BookShape({ children }: { children: ReactNode }) {
+export function BookShape({
+  children,
+  coverUrl,
+  title = '도서',
+}: {
+  children?: ReactNode;
+  coverUrl?: string | null;
+  title?: string;
+}) {
+  const [coverSize, setCoverSize] = useState<{
+    url: string;
+    ratio: number;
+  } | null>(null);
+  const measureCover = useCallback(
+    (image: HTMLImageElement | null) => {
+      if (coverUrl && image?.naturalWidth && image.naturalHeight) {
+        setCoverSize({
+          url: coverUrl,
+          ratio: image.naturalWidth / image.naturalHeight,
+        });
+      }
+    },
+    [coverUrl],
+  );
+  const slotRatio = 5 / 6;
+  const ratio = coverUrl
+    ? coverSize?.url === coverUrl
+      ? coverSize.ratio
+      : 2 / 3
+    : slotRatio;
+
   return (
     <div className="group/book relative isolate aspect-[5/6] w-full max-w-40 shrink-0">
+      {/* Keep the grid slot fixed while the physical book follows the image ratio. */}
       <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-1 left-[6%] h-2 w-[94%] rounded-[50%] bg-black/20 blur-[5px]"
-      />
+        style={{
+          width: `${Math.min(1, ratio / slotRatio) * 100}%`,
+          height: `${Math.min(1, slotRatio / ratio) * 100}%`,
+        }}
+        className="absolute bottom-0 left-1/2 -translate-x-1/2 transition-transform duration-300 ease-out motion-safe:group-hover/book:-translate-y-0.5 motion-reduce:transition-none">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-1 left-[6%] h-2 w-[94%] rounded-[50%] bg-black/20 blur-[5px]"
+        />
 
-      <div className="relative h-full w-full transition-transform duration-300 ease-out motion-safe:group-hover/book:-translate-y-0.5 motion-reduce:transition-none">
         {/* A narrow page block gives depth without tinting the supplied cover. */}
         <div
           aria-hidden="true"
@@ -25,7 +63,21 @@ export function BookShape({ children }: { children: ReactNode }) {
         />
 
         <div className="absolute inset-0 overflow-hidden rounded-[2px_3px_3px_2px] bg-white shadow-[3px_4px_7px_rgba(25,23,20,0.16),9px_10px_20px_rgba(25,23,20,0.1)]">
-          <div className="absolute inset-0">{children}</div>
+          <div className="absolute inset-0">
+            {coverUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={coverUrl}
+                ref={measureCover}
+                onLoad={(event) => measureCover(event.currentTarget)}
+                src={coverUrl}
+                alt={`${title} 표지`}
+                className="h-full w-full object-contain"
+              />
+            ) : (
+              children
+            )}
+          </div>
 
           <div
             aria-hidden="true"
@@ -70,17 +122,8 @@ export function BookCard({ book }: { book: BookCardData }) {
     <Link
       href={`/books/${book.id}`}
       className="flex flex-col items-center text-center">
-      <BookShape>
-        {book.coverUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={book.coverUrl}
-            alt={`${book.title} 표지`}
-            className="h-full w-full object-contain"
-          />
-        ) : (
-          <div className="h-full w-full bg-gradient-to-br from-amber-950 to-amber-950" />
-        )}
+      <BookShape coverUrl={book.coverUrl} title={book.title}>
+        <div className="h-full w-full bg-gradient-to-br from-amber-950 to-amber-950" />
       </BookShape>
 
       <BookMeta title={book.title} author={book.author} />

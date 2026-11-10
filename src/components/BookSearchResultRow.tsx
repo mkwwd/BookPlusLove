@@ -34,17 +34,8 @@ function BookThumbnail({
   coverUrl: string | null;
 }) {
   return (
-    <BookShape>
-      {coverUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={coverUrl}
-          alt={`${title} 표지`}
-          className="h-full w-full object-contain"
-        />
-      ) : (
-        <div className="h-full w-full bg-gradient-to-br from-amber-950 to-amber-950" />
-      )}
+    <BookShape coverUrl={coverUrl} title={title}>
+      <div className="h-full w-full bg-gradient-to-br from-amber-950 to-amber-950" />
     </BookShape>
   );
 }

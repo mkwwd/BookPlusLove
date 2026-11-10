@@ -39,14 +39,14 @@ const STATUS_STYLE: Record<string, string> = {
 
 const STATUS_OPTIONS = ['대여가능', '대여중', '분실', '폐기'];
 
-interface BookCategory {
+export interface BookCategory {
   code: string;
   label: string;
   main_code: string;
   main_label: string;
 }
 
-interface BookRow {
+export interface BookRow {
   copyId: number;
   bookId: number;
   regNo: string;
@@ -76,18 +76,18 @@ interface BookListResponse {
   pageSize: number;
 }
 
-function EditBookForm({
+export function EditBookForm({
   book,
   categories,
   onSaved,
   onDelete,
-  isDeleting,
+  isDeleting = false,
 }: {
   book: BookRow;
   categories: BookCategory[];
   onSaved: () => void;
-  onDelete: () => void;
-  isDeleting: boolean;
+  onDelete?: () => void;
+  isDeleting?: boolean;
 }) {
   const [title, setTitle] = useState(book.title);
   const [isbn, setIsbn] = useState(book.isbn ?? '');
@@ -538,15 +538,17 @@ function EditBookForm({
         </p>
       )}
 
-      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <button
-          type="button"
-          disabled={isDeleting}
-          onClick={onDelete}
-          className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-red-800/30 py-3 text-base font-medium text-red-800 transition hover:bg-red-50 disabled:opacity-50 sm:w-auto sm:px-6">
-          <Trash2 className="h-4 w-4" />
-          {isDeleting ? '삭제 중...' : '도서 삭제'}
-        </button>
+      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
+        {onDelete && (
+          <button
+            type="button"
+            disabled={isDeleting}
+            onClick={onDelete}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-red-800/30 py-3 text-base font-medium text-red-800 transition hover:bg-red-50 disabled:opacity-50 sm:mr-auto sm:w-auto sm:px-6">
+            <Trash2 className="h-4 w-4" />
+            {isDeleting ? '삭제 중...' : '도서 삭제'}
+          </button>
+        )}
 
         <button
           type="button"
