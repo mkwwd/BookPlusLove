@@ -120,7 +120,7 @@ function BookMeta({
 export function BookCard({ book }: { book: BookCardData }) {
   return (
     <Link
-      href={`/books/${book.id}`}
+      href={`/books/${book.id}?from=home`}
       className="flex flex-col items-center text-center">
       <BookShape coverUrl={book.coverUrl} title={book.title}>
         <div className="h-full w-full bg-gradient-to-br from-amber-950 to-amber-950" />

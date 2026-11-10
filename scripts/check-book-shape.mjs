@@ -147,7 +147,7 @@ test('card preserves book link, metadata, cover and empty-cover states', () => {
   };
   const tree = exports.BookCard({ book });
   const elements = nodes(tree);
-  assert.equal(tree.props.href, '/books/42');
+  assert.equal(tree.props.href, '/books/42?from=home');
   assert.equal(
     elements.find((node) => node.type === exports.BookShape).props.coverUrl,
     book.coverUrl,

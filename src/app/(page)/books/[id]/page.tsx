@@ -115,8 +115,10 @@ async function getBook(
 
 export default async function BookDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ from?: string | string[]; q?: string | string[] }>;
 }) {
   const { id } = await params;
   const bookId = Number(id);
@@ -131,6 +133,17 @@ export default async function BookDetailPage({
     notFound();
   }
 
+  const { from, q } = await searchParams;
+  const searchQuery = from === 'search' && typeof q === 'string' ? q : '';
+  const returnHref =
+    from === 'home'
+      ? '/'
+      : searchQuery
+        ? `/books?${new URLSearchParams({ q: searchQuery })}`
+        : '/books';
+  const returnLabel =
+    from === 'home' ? '홈으로' : searchQuery ? '검색 결과로' : '도서 검색으로';
+
   const publicationDate = formatKoreanPublicationDate(book.pubDate);
   const callNumber = buildCallNumber(book.categoryCode, book.authorCode);
 
@@ -139,9 +152,9 @@ export default async function BookDetailPage({
       <div className="mx-auto max-w-screen-2xl px-4 pt-6 pb-12 sm:px-8 sm:pt-8 sm:pb-16 lg:px-12">
         <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <Link
-            href="/books"
+            href={returnHref}
             className="inline-block text-amber-900/70 hover:underline">
-            ← 도서 검색으로
+            ← {returnLabel}
           </Link>
           {isAdmin && (
             <BookDetailEditor

@@ -40,21 +40,26 @@ function BookThumbnail({
   );
 }
 
-export function BookSearchResultRow({ book }: { book: BookSearchResultData }) {
+export function BookSearchResultRow({
+  book,
+  searchQuery = '',
+}: {
+  book: BookSearchResultData;
+  searchQuery?: string;
+}) {
+  const detailHref = `/books/${book.id}?from=search&q=${encodeURIComponent(searchQuery)}`;
   const publicationDate = formatPublicationDate(book.pubDate);
   const callNumber = buildCallNumber(book.categoryCode, book.authorCode);
 
   return (
     <article className="flex flex-col gap-6 p-6 sm:flex-row sm:gap-8 sm:p-8">
-      <Link
-        href={`/books/${book.id}`}
-        className="mx-auto w-24 shrink-0 sm:mx-0">
+      <Link href={detailHref} className="mx-auto w-24 shrink-0 sm:mx-0">
         <BookThumbnail title={book.title} coverUrl={book.coverUrl} />
       </Link>
 
       <div className="min-w-0 flex-1">
         <h2 className="text-2xl leading-tight font-bold break-keep text-red-900 sm:text-3xl">
-          <Link href={`/books/${book.id}`} className="hover:underline">
+          <Link href={detailHref} className="hover:underline">
             {book.title}
           </Link>
         </h2>

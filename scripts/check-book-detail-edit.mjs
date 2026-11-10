@@ -21,6 +21,7 @@ function load(file, dependencies, globals = {}) {
     {
       exports,
       Response,
+      URLSearchParams,
       ...globals,
       require: (name) =>
         name === 'react/jsx-runtime'
@@ -103,7 +104,12 @@ test('detail editing is admin-only and preserves the selected copy and existing 
         },
       },
     });
-    const tree = nodes(await Page({ params: Promise.resolve({ id: '79' }) }));
+    const tree = nodes(
+      await Page({
+        params: Promise.resolve({ id: '79' }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
     const editor = tree.find((node) => node.type === 'BookDetailEditor');
     assert.equal(!!editor, admin);
     assert.equal(selection.includes('donor_name'), admin);
@@ -119,6 +125,71 @@ test('detail editing is admin-only and preserves the selected copy and existing 
       assert.equal(book.aladinItemId, 123);
       assert.equal(book.categoryMain, '000');
     }
+  }
+});
+
+test('detail return link follows home or the original search, including after reload', async () => {
+  const query = {
+    select() {
+      return this;
+    },
+    eq() {
+      return this;
+    },
+    maybeSingle: async () => ({ data }),
+  };
+  const { default: Page } = load('src/app/(page)/books/[id]/page.tsx', {
+    '@/utils/supabase/admin': {
+      requireAdmin: async () => ({ error: Response.json({}, { status: 401 }) }),
+    },
+    '@/utils/supabase/server': { supabaseServer: { from: () => query } },
+    'next/link': { default: 'Link' },
+  });
+  for (const [params, href, label] of [
+    [{ from: 'home' }, '/', '홈으로'],
+    [
+      { from: 'search', q: '성경 & 사랑' },
+      `/books?${new URLSearchParams({ q: '성경 & 사랑' })}`,
+      '검색 결과로',
+    ],
+    [{}, '/books', '도서 검색으로'],
+    [
+      { from: 'https://example.com', q: ['invalid'] },
+      '/books',
+      '도서 검색으로',
+    ],
+  ]) {
+    const tree = nodes(
+      await Page({
+        params: Promise.resolve({ id: '79' }),
+        searchParams: Promise.resolve(params),
+      }),
+    );
+    const link = tree.find((node) => node.type === 'Link');
+    assert.equal(link.props.href, href);
+    assert.ok(JSON.stringify(link.props.children).includes(label));
+  }
+});
+
+test('search result title and cover links preserve the search phrase', () => {
+  const { BookSearchResultRow } = load(
+    'src/components/BookSearchResultRow.tsx',
+    { 'next/link': { default: 'Link' } },
+  );
+  const searchQuery = '성경 & 사랑';
+  const tree = nodes(
+    BookSearchResultRow({
+      book: { id: 79, title: 'Book', copies: [], pubDate: null },
+      searchQuery,
+    }),
+  );
+  const links = tree.filter((node) => node.type === 'Link');
+  assert.equal(links.length, 2);
+  for (const link of links) {
+    const url = new URL(link.props.href, 'https://library.example');
+    assert.equal(url.pathname, '/books/79');
+    assert.equal(url.searchParams.get('from'), 'search');
+    assert.equal(url.searchParams.get('q'), searchQuery);
   }
 });
 
