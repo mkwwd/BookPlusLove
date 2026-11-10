@@ -76,7 +76,7 @@ export function BookCard({ book }: { book: BookCardData }) {
           <img
             src={book.coverUrl}
             alt={`${book.title} 표지`}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-contain"
           />
         ) : (
           <div className="h-full w-full bg-gradient-to-br from-amber-950 to-amber-950" />

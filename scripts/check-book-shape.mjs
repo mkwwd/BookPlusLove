@@ -31,6 +31,54 @@ function nodes(tree) {
   return [tree, ...nodes(tree.props?.children)];
 }
 
+test('all shared book covers fit the full image without cropping', () => {
+  for (const file of [
+    'src/components/BookCard.tsx',
+    'src/components/BookSearchResultRow.tsx',
+    'src/app/(page)/books/[id]/page.tsx',
+  ]) {
+    const source = ts.createSourceFile(
+      file,
+      fs.readFileSync(file, 'utf8'),
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    let images = 0;
+    function visit(node, inBook = false) {
+      const isBook =
+        inBook ||
+        (ts.isJsxElement(node) &&
+          node.openingElement.tagName.getText(source) === 'BookShape');
+      if (
+        isBook &&
+        ts.isJsxSelfClosingElement(node) &&
+        node.tagName.getText(source) === 'img'
+      ) {
+        images++;
+        const attribute = node.attributes.properties.find(
+          (item) =>
+            ts.isJsxAttribute(item) &&
+            item.name.getText(source) === 'className',
+        );
+        assert.ok(
+          attribute?.initializer && ts.isStringLiteral(attribute.initializer),
+          file,
+        );
+        assert.match(attribute.initializer.text, /\bobject-contain\b/, file);
+        assert.doesNotMatch(
+          attribute.initializer.text,
+          /\bobject-cover\b/,
+          file,
+        );
+      }
+      ts.forEachChild(node, (child) => visit(child, isBook));
+    }
+    visit(source);
+    assert.ok(images > 0, file);
+  }
+});
+
 test('shared book keeps its footprint and supplied cover exactly once', () => {
   const cover = {
     type: 'img',

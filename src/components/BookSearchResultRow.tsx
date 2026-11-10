@@ -40,7 +40,7 @@ function BookThumbnail({
         <img
           src={coverUrl}
           alt={`${title} 표지`}
-          className="h-full w-full object-cover"
+          className="h-full w-full object-contain"
         />
       ) : (
         <div className="h-full w-full bg-gradient-to-br from-amber-950 to-amber-950" />
