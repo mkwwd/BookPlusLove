@@ -120,6 +120,24 @@ test('exports every registered copy, with text ISBNs, codes and partial dates', 
   const buffer = await response.arrayBuffer();
   const workbook = XLSX.read(buffer);
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  const [headers] = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+  assert.deepEqual(headers, [
+    '등록번호',
+    '제목',
+    '분류코드',
+    '저자기호',
+    '권차',
+    '시리즈명',
+    '저자',
+    '출판사',
+    '출판일',
+    '정가',
+    'ISBN',
+    '쪽수',
+    '기증자명',
+    '줄거리',
+    '표지 URL',
+  ]);
   const rows = readExcelRows(buffer);
   assert.equal(rows.length, 1251);
   assert.equal(new Set(rows.map((row) => row[0])).size, 1251);
@@ -135,10 +153,10 @@ test('exports every registered copy, with text ISBNs, codes and partial dates', 
   ]);
   assert.ok(rows.every((row) => !row.includes('대여가능')));
   for (const [column, value] of [
-    ['B1', '=not-a-formula'],
-    ['K1', '0123456789'],
-    ['C1', '010'],
-    ['I1', '2000-02'],
+    ['B2', '=not-a-formula'],
+    ['K2', '0123456789'],
+    ['C2', '010'],
+    ['I2', '2000-02'],
   ]) {
     const cell = sheet[column];
     assert.equal(cell.t, 's');
@@ -235,9 +253,12 @@ test('a download with blank optional columns still imports page count at column 
   assert.equal(book.coverUrl, undefined);
 });
 
-test('returns an empty importable workbook for an empty catalog and no partial workbook on failure', async () => {
+test('returns only headers for an empty catalog and no partial workbook on failure', async () => {
   const empty = await setup({ count: 0 }).get();
-  assert.equal(readExcelRows(await empty.arrayBuffer()).length, 0);
+  const buffer = await empty.arrayBuffer();
+  const workbook = XLSX.read(buffer);
+  assert.equal(workbook.Sheets[workbook.SheetNames[0]]['!ref'], 'A1:O1');
+  assert.equal(readExcelRows(buffer).length, 0);
 
   const failed = await setup({ failOnPage: 2 }).get();
   assert.equal(failed.status, 500);

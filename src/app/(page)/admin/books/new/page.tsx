@@ -1133,9 +1133,8 @@ function BookRegisterContent() {
               className="block w-full text-base text-amber-950 file:mr-4 file:rounded file:border-0 file:bg-amber-100 file:px-4 file:py-2.5 file:text-base file:font-medium file:text-amber-900 hover:file:bg-amber-200"
             />
             <p className="mt-2 text-sm text-amber-800">
-              열 순서(헤더 없이): 등록번호, 제목, 분류코드, 저자기호, 권차,
-              시리즈명, 저자, 출판사, 출판일, 정가, ISBN, 쪽수, 기증자명,
-              줄거리, 표지 URL
+              열 순서: 등록번호, 제목, 분류코드, 저자기호, 권차, 시리즈명, 저자,
+              출판사, 출판일, 정가, ISBN, 쪽수, 기증자명, 줄거리, 표지 URL
             </p>
             <p className="mt-2 text-sm text-amber-800">
               기존 13열 파일도 올릴 수 있습니다. 새 파일에서 줄거리와 표지 URL을
