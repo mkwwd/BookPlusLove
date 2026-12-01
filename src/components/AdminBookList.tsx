@@ -3,6 +3,7 @@
 import { ListTree, Plus, X } from 'lucide-react';
 import Link from 'next/link';
 
+import BookExportButton from '@/components/BookExportButton';
 import BookManagementList from '@/components/BookManagementList';
 
 export default function AdminBookList({
@@ -32,6 +33,7 @@ export default function AdminBookList({
                   도서 등록
                 </Link>
               )}
+              <BookExportButton />
             </div>
           </div>
           {categoryCode && (
