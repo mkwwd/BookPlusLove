@@ -362,7 +362,7 @@ function ScannedBookTable({
   };
 
   return (
-    <div>
+    <div className="mt-4">
       {books.length > 0 && (
         <p className="mb-1.5 text-sm text-amber-800">
           → 표를 옆으로 스크롤하면 삭제 버튼 등 나머지 항목을 볼 수 있어요.
