@@ -38,10 +38,10 @@ async function getStats() {
 
 const QUICK_LINKS = [
   {
-    href: '/admin/loans',
-    label: '대출/대여 관리',
-    description: '도서 대출 현황을 확인하고 반납을 처리합니다',
-    icon: Handshake,
+    href: '/admin/members',
+    label: '회원 관리',
+    description: '회원 정보를 조회하고 관리합니다',
+    icon: Users,
   },
   {
     href: '/admin/books',
@@ -50,10 +50,10 @@ const QUICK_LINKS = [
     icon: BookPlus,
   },
   {
-    href: '/admin/members',
-    label: '회원 관리',
-    description: '회원 정보를 조회하고 관리합니다',
-    icon: Users,
+    href: '/admin/loans',
+    label: '대출/대여 관리',
+    description: '도서 대출 현황을 확인하고 반납을 처리합니다',
+    icon: Handshake,
   },
   {
     href: '/admin/notices',
