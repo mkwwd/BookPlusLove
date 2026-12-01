@@ -8,7 +8,7 @@ const BATCH_SIZE = 500;
 interface ExportRow {
   id: number;
   reg_no: string | null;
-  status: string | null;
+  donor_name: string | null;
   books: {
     title: string;
     category_code: string | null;
@@ -23,7 +23,6 @@ interface ExportRow {
     page: string | null;
     description: string | null;
     cover_url: string | null;
-    is_recommended: boolean | null;
   } | null;
 }
 
@@ -37,7 +36,7 @@ export async function GET() {
     let query = supabaseServer
       .from('book_copies')
       .select(
-        'id, reg_no, status, books(title, category_code, author_code, volume, series_title, author, publisher, pub_date, price, isbn, page, description, cover_url, is_recommended)',
+        'id, reg_no, donor_name, books(title, category_code, author_code, volume, series_title, author, publisher, pub_date, price, isbn, page, description, cover_url)',
       )
       .order('id')
       .limit(BATCH_SIZE);
@@ -60,26 +59,8 @@ export async function GET() {
   rows.sort(
     (a, b) => (a.reg_no ?? '').localeCompare(b.reg_no ?? '') || a.id - b.id,
   );
-  const sheet = XLSX.utils.aoa_to_sheet([
-    [
-      '등록번호',
-      '제목',
-      '분류번호',
-      '저자기호',
-      '권차',
-      '시리즈명',
-      '저자',
-      '출판사',
-      '출판일',
-      '정가',
-      'ISBN',
-      '쪽수',
-      '도서 상태',
-      '추천 도서',
-      '줄거리',
-      '표지 URL',
-    ],
-    ...rows.map(({ reg_no, status, books: book }) =>
+  const sheet = XLSX.utils.aoa_to_sheet(
+    rows.map(({ reg_no, donor_name, books: book }) =>
       [
         reg_no,
         book?.title,
@@ -93,17 +74,15 @@ export async function GET() {
         book?.price,
         book?.isbn,
         book?.page,
-        status,
-        book?.is_recommended ? '예' : '',
+        donor_name,
         book?.description,
         book?.cover_url,
       ].map((value) => (value == null ? '' : String(value))),
     ),
-  ]);
+  );
   sheet['!cols'] = [
-    14, 45, 12, 12, 10, 25, 22, 22, 14, 12, 19, 10, 14, 12, 46, 50,
+    14, 45, 12, 12, 10, 25, 22, 22, 14, 12, 19, 10, 22, 46, 50,
   ].map((wch) => ({ wch }));
-  sheet['!autofilter'] = { ref: sheet['!ref']! };
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, sheet, '전체 도서');
 
