@@ -78,7 +78,11 @@ export default async function BooksPage({
         ) : (
           <div className="divide-y divide-amber-900/10 rounded-lg border border-amber-900/10 bg-white/70 shadow-sm">
             {books.map((book) => (
-              <BookSearchResultRow key={book.id} book={book} />
+              <BookSearchResultRow
+                key={book.id}
+                book={book}
+                searchQuery={trimmedQuery}
+              />
             ))}
           </div>
         )}

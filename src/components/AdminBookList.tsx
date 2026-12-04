@@ -3,6 +3,7 @@
 import { ListTree, Plus, X } from 'lucide-react';
 import Link from 'next/link';
 
+import BookExportButton from '@/components/BookExportButton';
 import BookManagementList from '@/components/BookManagementList';
 
 export default function AdminBookList({
@@ -11,6 +12,7 @@ export default function AdminBookList({
   return (
     <BookManagementList
       categoryCode={categoryCode}
+      toolbarActions={<BookExportButton />}
       renderHeader={({ activeTab, onTabChange, categories }) => (
         <>
           <div className="flex flex-wrap items-center justify-between gap-4">

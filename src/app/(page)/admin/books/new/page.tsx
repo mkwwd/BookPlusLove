@@ -182,8 +182,6 @@ const LOOKUP_FIELDS: LookupFieldKey[] = [
   'description',
 ];
 
-// 열 순서(헤더 없음): 등록번호, 제목, 분류코드, 저자기호, 권차, 시리즈명,
-// 저자, 출판사, 출판일, 정가, ISBN, 기증자명, 줄거리(선택)
 function excelCell(row: string[], index: number): string {
   return (row[index] ?? '').trim();
 }
@@ -202,7 +200,8 @@ function normalizeExcelPrice(raw: string): string {
 function readExcelRows(buffer: ArrayBuffer): string[][] {
   const workbook = XLSX.read(buffer, { type: 'array', cellNF: true });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
-  const range = XLSX.utils.decode_range(sheet['!ref'] ?? 'A1');
+  if (!sheet?.['!ref']) return [];
+  const range = XLSX.utils.decode_range(sheet['!ref']);
   // Decode actual date cells using the workbook epoch, never a guessed century.
   for (let row = range.s.r; row <= range.e.r; row++) {
     const cell = sheet[XLSX.utils.encode_cell({ r: row, c: 8 })];
@@ -224,11 +223,26 @@ function readExcelRows(buffer: ArrayBuffer): string[][] {
         )) ||
       invalidDate;
   }
-  return XLSX.utils.sheet_to_json<string[]>(sheet, {
+  const rows = XLSX.utils.sheet_to_json<string[]>(sheet, {
     header: 1,
     raw: false,
     defval: '',
   });
+  const first = rows.findIndex((row) => row.some((cell) => cell.trim()));
+  const header = rows[first];
+  if (header?.[0]?.trim() === '등록번호' && header[1]?.trim() === '제목') {
+    const donorHeader = header[12]?.trim();
+    if (
+      header[11]?.trim() !== '쪽수' ||
+      (donorHeader && donorHeader !== '기증자명')
+    ) {
+      throw new Error('Unexpected book import columns');
+    }
+    return rows
+      .slice(first + 1)
+      .map((row) => Array.from({ length: 15 }, (_, index) => row[index] ?? ''));
+  }
+  return rows;
 }
 
 function rowToScannedBook(
@@ -242,6 +256,9 @@ function rowToScannedBook(
     ? rawCategoryCode.padStart(3, '0')
     : rawCategoryCode;
   const matchedCategory = categories.find((c) => c.code === paddedCategoryCode);
+  // Legacy files put the donor in L; the 15-column format puts page count there.
+  const hasPageColumn = row.length >= 14;
+  const coverUrl = hasPageColumn ? excelCell(row, 14) : '';
 
   return {
     id: crypto.randomUUID(),
@@ -256,8 +273,13 @@ function rowToScannedBook(
     category: matchedCategory?.code ?? '',
     categoryMain: matchedCategory?.main_code ?? '',
     authorCode: excelCell(row, 3) || generateAuthorCode(author, title) || '',
-    donorName: excelCell(row, 11),
-    description: excelCell(row, 12) || undefined,
+    page: hasPageColumn ? excelCell(row, 11) || undefined : undefined,
+    donorName: excelCell(row, hasPageColumn ? 12 : 11),
+    description: excelCell(row, hasPageColumn ? 13 : 12) || undefined,
+    coverUrl:
+      /^https?:\/\//i.test(coverUrl) && URL.canParse(coverUrl)
+        ? coverUrl
+        : undefined,
     regNo: normalizeExcelRegNo(excelCell(row, 0)),
   };
 }
@@ -340,7 +362,7 @@ function ScannedBookTable({
   };
 
   return (
-    <div>
+    <div className="mt-4">
       {books.length > 0 && (
         <p className="mb-1.5 text-sm text-amber-800">
           → 표를 옆으로 스크롤하면 삭제 버튼 등 나머지 항목을 볼 수 있어요.
@@ -359,7 +381,7 @@ function ScannedBookTable({
               <th className="px-5 py-3 font-medium">출판사</th>
               <th className="px-5 py-3 font-medium">출판일</th>
               <th className="px-5 py-3 font-medium">ISBN</th>
-              <th className="px-5 py-3 font-medium">페이지</th>
+              <th className="px-5 py-3 font-medium">쪽수</th>
               <th className="px-5 py-3 font-medium">정가</th>
               <th className="px-5 py-3 font-medium">등록번호</th>
               <th className="px-5 py-3 font-medium">분류코드</th>
@@ -1111,8 +1133,12 @@ function BookRegisterContent() {
               className="block w-full text-base text-amber-950 file:mr-4 file:rounded file:border-0 file:bg-amber-100 file:px-4 file:py-2.5 file:text-base file:font-medium file:text-amber-900 hover:file:bg-amber-200"
             />
             <p className="mt-2 text-sm text-amber-800">
-              열 순서(헤더 없이): 등록번호, 제목, 분류코드, 저자기호, 권차,
-              시리즈명, 저자, 출판사, 출판일, 정가, ISBN, 기증자명, 줄거리(선택)
+              열 순서: 등록번호, 제목, 분류코드, 저자기호, 권차, 시리즈명, 저자,
+              출판사, 출판일, 정가, ISBN, 쪽수, 기증자명, 줄거리, 표지 URL
+            </p>
+            <p className="mt-2 text-sm text-amber-800">
+              기존 13열 파일도 올릴 수 있습니다. 새 파일에서 줄거리와 표지 URL을
+              모두 비우면 첫 행에 열 이름(12번째: 쪽수)을 넣어주세요.
             </p>
             {fileName && (
               <p className="mt-2 text-sm text-amber-950">

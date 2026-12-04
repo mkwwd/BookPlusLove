@@ -68,6 +68,39 @@ test('manual description is editable, submitted and reset', () => {
   assert.equal(nodes(runtime.render(component, props)).find((node) => node.props.id === 'manual-description').props.value, '');
 });
 
+test('manual series title is optional, saved with the entry and cleared after adding', () => {
+  const runtime = componentRuntime();
+  const { default: component } = load(
+    `${directory}ManualBookEntryForm.tsx`,
+    runtime.dependencies,
+  );
+  const submitted = [];
+  const props = { categories: [], onSubmit: (book) => submitted.push(book) };
+  const render = () => nodes(runtime.render(component, props));
+  const series = (tree) =>
+    tree.find((node) => node.props.id === 'manual-series-title');
+  const addBook = () => {
+    render()
+      .find((node) => node.props.placeholder === '도서 제목을 입력해주세요')
+      .props.onChange({ target: { value: 'Book' } });
+    render()
+      .find(
+        (node) =>
+          node.type === 'button' && node.props.children === '목록에 추가',
+      )
+      .props.onClick();
+  };
+  const input = series(render());
+  assert.ok(input);
+  assert.equal(input.props.required, undefined);
+  input.props.onChange({ target: { value: '  Library series  ' } });
+  addBook();
+  assert.equal(submitted[0].seriesTitle, 'Library series');
+  assert.equal(series(render()).props.value, '');
+  addBook();
+  assert.equal(submitted[1].seriesTitle, undefined);
+});
+
 test('Excel description is an optional thirteenth column; old rows still work', () => {
   const runtime = componentRuntime();
   const { rowToScannedBook } = load(`${directory}page.tsx`, runtime.dependencies, '\nexport { rowToScannedBook };');

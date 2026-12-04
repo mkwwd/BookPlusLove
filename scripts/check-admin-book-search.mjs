@@ -59,6 +59,9 @@ function api({ total = 121, authError, dbError, listError } = {}) {
                 id: 1,
                 title: 'First book',
                 author: 'Alice',
+                description: 'Summary',
+                volume: '2',
+                series_title: 'Series',
                 book_categories: null,
                 is_recommended: false,
               },
@@ -92,6 +95,9 @@ test('loads only 50 copies, with a count-only query and deterministic descending
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.books.length, 50);
+  assert.equal(body.books[0].description, 'Summary');
+  assert.equal(body.books[0].volume, '2');
+  assert.equal(body.books[0].seriesTitle, 'Series');
   assert.equal(body.total, 121);
   assert.equal(body.page, 1);
   assert.equal(body.pageSize, 50);
@@ -375,6 +381,7 @@ function ui(categoryCode = '', categoryView = false) {
       '@/hooks/useHorizontalWheel': {
         useHorizontalWheel: () => ({ current: null }),
       },
+      '@/components/BookLabelPrint': { default: 'BookLabelPrint' },
       '@/lib/publicationDate': {
         formatPublicationDate: (value) => value ?? '',
       },
@@ -529,9 +536,24 @@ test('category views omit the global book tabs, including the missing-category v
   assert.equal(ui().render().filter(isTab).length, 2);
 });
 
-test('all-books management cells stay pinned to the right without changing edit actions', () => {
+test('all-books selection stays pinned left and management stays pinned right', () => {
   const runtime = ui();
   const tree = runtime.render();
+  const selectionHeader = tree.find(
+    (node) => node.type === 'th' && node.props.children === '선택',
+  );
+  const selectionCell = tree.find(
+    (node) =>
+      node.type === 'td' &&
+      nodes(node).some((child) => child.props?.type === 'checkbox'),
+  );
+  assert.ok(selectionHeader);
+  assert.ok(selectionCell);
+  for (const cell of [selectionHeader, selectionCell]) {
+    const classes = cell.props.className.split(' ');
+    for (const name of ['sticky', 'left-0', 'z-10', 'bg-white'])
+      assert.ok(classes.includes(name), `${cell.type}: ${name}`);
+  }
   const header = tree.find(
     (node) => node.type === 'th' && node.props.children === '관리',
   );
@@ -583,6 +605,88 @@ test('page controls use server totals and request the next 50 with an abort sign
   );
   assert.equal(request.options.signal, signal);
   assert.ok(runtime.query.queryKey.includes(2));
+});
+
+test('the label button counts selected copies and opens their review before printing', () => {
+  const runtime = ui();
+  const panel = (tree) =>
+    tree.find((node) => node.props?.title === '라벨 인쇄할 도서');
+  const button = (tree) =>
+    tree.find(
+      (node) =>
+        node.type === 'button' && node.props.children?.includes?.('라벨 인쇄'),
+    );
+  const checkbox = (tree) =>
+    tree.find((node) => node.props?.type === 'checkbox');
+  let tree = runtime.render();
+  assert.equal(panel(tree), undefined);
+  assert.equal(button(tree).props.disabled, true);
+  checkbox(tree).props.onChange({ target: { checked: true } });
+  assert.equal(panel(runtime.render()), undefined);
+  assert.equal(button(runtime.render()).props.disabled, false);
+  runtime
+    .render()
+    .find((node) => node.type === 'button' && node.props.children === '다음')
+    .props.onClick();
+  runtime.result.data = {
+    ...runtime.result.data,
+    page: 2,
+    books: [{ copyId: 2, regNo: 'MB000002', title: 'Second book' }],
+  };
+  tree = runtime.render();
+  assert.equal(checkbox(tree).props.checked, false);
+  checkbox(tree).props.onChange({ target: { checked: true } });
+  runtime
+    .render()
+    .find(
+      (node) => node.props?.['aria-label'] === '제목, 저자 또는 등록번호 검색',
+    )
+    .props.onChange({ target: { value: 'nothing' } });
+  runtime.render();
+  runtime.flush();
+  runtime.result.data = { ...runtime.result.data, page: 1, books: [] };
+  tree = runtime.render();
+  assert.equal(panel(tree), undefined);
+  assert.ok(nodes(button(tree)).some((node) => node.props.children === 2));
+  button(tree).props.onClick();
+  tree = runtime.render();
+  const selection = panel(tree);
+  assert.ok(selection);
+  for (const title of ['Book', 'Second book']) {
+    assert.ok(nodes(selection).some((node) => node.props.children === title));
+  }
+  nodes(selection)
+    .find((node) => node.props['aria-label'] === 'MB000001 선택 해제')
+    .props.onClick();
+  tree = runtime.render();
+  assert.equal(
+    tree.some((node) => node.props['aria-label'] === 'MB000001 선택 해제'),
+    false,
+  );
+  nodes(panel(tree).props.footer)
+    .find((node) => node.props.children?.includes?.('인쇄 미리보기'))
+    .props.onClick();
+  const dialog = runtime
+    .render()
+    .find((node) => node.type === 'BookLabelPrint');
+  assert.deepEqual(
+    Array.from(dialog.props.books, (book) => book.regNo),
+    ['MB000002'],
+  );
+  dialog.props.onClose();
+  nodes(panel(runtime.render()).props.footer)
+    .find((node) => node.props?.['aria-label'] === '라벨 선택 해제')
+    .props.onClick();
+  const empty = panel(runtime.render());
+  assert.equal(
+    nodes(empty.props.footer).find((node) =>
+      node.props.children?.includes?.('인쇄 미리보기'),
+    ).props.disabled,
+    true,
+  );
+  empty.props.onClose();
+  assert.equal(panel(runtime.render()), undefined);
+  assert.equal(button(runtime.render()).props.disabled, true);
 });
 
 test('sort labels, query key and page reset follow the chosen order without clearing search', async () => {
