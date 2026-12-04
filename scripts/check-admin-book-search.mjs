@@ -586,16 +586,18 @@ test('page controls use server totals and request the next 50 with an abort sign
   assert.ok(runtime.query.queryKey.includes(2));
 });
 
-test('label printing retains the selected copies across pages and search', () => {
+test('selected copies are listed below pagination and can be removed before label printing', () => {
   const runtime = ui();
   const button = (tree) =>
     tree.find(
       (node) =>
-        node.type === 'button' && node.props.children?.includes('라벨 인쇄 ('),
+        node.type === 'button' &&
+        node.props.children?.includes?.('라벨 인쇄하기'),
     );
   const checkbox = (tree) =>
     tree.find((node) => node.props?.type === 'checkbox');
   let tree = runtime.render();
+  assert.ok(button(tree), 'print button belongs to the selection review');
   assert.equal(button(tree).props.disabled, true);
   checkbox(tree).props.onChange({ target: { checked: true } });
   runtime
@@ -619,13 +621,37 @@ test('label printing retains the selected copies across pages and search', () =>
   runtime.render();
   runtime.flush();
   runtime.result.data = { ...runtime.result.data, page: 1, books: [] };
-  button(runtime.render()).props.onClick();
+  tree = runtime.render();
+  const selection = tree.find(
+    (node) =>
+      node.type === 'section' && node.props['aria-label'] === '선택한 도서',
+  );
+  assert.ok(selection);
+  assert.ok(
+    tree.indexOf(selection) >
+      tree.findIndex(
+        (node) => node.type === 'button' && node.props.children === '다음',
+      ),
+  );
+  assert.ok(nodes(selection).includes(button(tree)));
+  for (const title of ['Book', 'Second book']) {
+    assert.ok(nodes(selection).some((node) => node.props.children === title));
+  }
+  nodes(selection)
+    .find((node) => node.props['aria-label'] === 'MB000001 선택 해제')
+    .props.onClick();
+  tree = runtime.render();
+  assert.equal(
+    tree.some((node) => node.props['aria-label'] === 'MB000001 선택 해제'),
+    false,
+  );
+  button(tree).props.onClick();
   const dialog = runtime
     .render()
     .find((node) => node.type === 'BookLabelPrint');
   assert.deepEqual(
     Array.from(dialog.props.books, (book) => book.regNo),
-    ['MB000001', 'MB000002'],
+    ['MB000002'],
   );
   dialog.props.onClose();
   runtime

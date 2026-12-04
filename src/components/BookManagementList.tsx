@@ -747,12 +747,10 @@ export default function BookManagementList({
     ? Math.max(1, Math.ceil(data.total / data.pageSize))
     : 1;
   const safePage = data?.page ?? currentPage;
-  const labelBooks = isLabelPrintOpen
-    ? Array.from(
-        selectedCopies.values(),
-        (copy) => books.find((book) => book.copyId === copy.copyId) ?? copy,
-      )
-    : [];
+  const labelBooks = Array.from(
+    selectedCopies.values(),
+    (copy) => books.find((book) => book.copyId === copy.copyId) ?? copy,
+  );
 
   return (
     <div className="space-y-6">
@@ -921,26 +919,6 @@ export default function BookManagementList({
 
       {activeTab === 'all' && (
         <>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <button
-              type="button"
-              disabled={selectedCopies.size === 0}
-              onClick={() => setIsLabelPrintOpen(true)}
-              className="inline-flex min-h-11 items-center gap-2 rounded border border-amber-900/30 bg-white px-3 py-2 text-base font-medium text-amber-950 hover:bg-amber-50 disabled:opacity-50">
-              <Printer aria-hidden="true" className="h-4 w-4 shrink-0" />
-              라벨 인쇄 ({selectedCopies.size})
-            </button>
-            {selectedCopies.size > 0 && (
-              <button
-                type="button"
-                aria-label="라벨 선택 해제"
-                title="라벨 선택 해제"
-                onClick={() => setSelectedCopies(new Map())}
-                className="grid h-11 w-11 place-items-center rounded border border-amber-900/30 bg-white text-amber-950 hover:bg-amber-50">
-                <X aria-hidden="true" className="h-4 w-4" />
-              </button>
-            )}
-          </div>
           <div
             ref={scrollRef}
             className="scrollbar-visible max-h-[70vh] max-w-full overflow-auto rounded-lg border border-amber-900/20 bg-white/40 shadow-sm backdrop-blur-sm">
@@ -1122,6 +1100,71 @@ export default function BookManagementList({
             다음
           </button>
         </div>
+      )}
+      {activeTab === 'all' && (
+        <section
+          aria-label="선택한 도서"
+          className="border-t border-amber-900/20 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <h3 className="flex items-baseline gap-2 font-serif text-xl text-amber-950">
+              선택한 도서
+              <span
+                aria-live="polite"
+                className="font-sans text-sm font-medium text-amber-800">
+                {labelBooks.length}권
+              </span>
+            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              {labelBooks.length > 0 && (
+                <button
+                  type="button"
+                  aria-label="라벨 선택 해제"
+                  onClick={() => setSelectedCopies(new Map())}
+                  className="min-h-11 rounded border border-amber-900/25 bg-white px-3 py-2 text-base text-amber-950 hover:bg-amber-50">
+                  전체 해제
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={labelBooks.length === 0}
+                onClick={() => setIsLabelPrintOpen(true)}
+                className="inline-flex min-h-11 items-center gap-2 rounded bg-red-900 px-3 py-2 text-base font-medium text-white hover:bg-red-800 disabled:opacity-50">
+                <Printer aria-hidden="true" className="h-4 w-4 shrink-0" />
+                라벨 인쇄하기
+              </button>
+            </div>
+          </div>
+          {labelBooks.length > 0 ? (
+            <ul className="mt-3 max-h-64 [scrollbar-width:thin] divide-y divide-amber-900/10 overflow-y-auto border-y border-amber-900/10">
+              {labelBooks.map((book) => (
+                <li
+                  key={book.copyId}
+                  className="flex min-h-12 items-center justify-between gap-2 pl-2 sm:pl-3">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2">
+                    <span className="font-mono text-sm text-amber-800">
+                      {book.regNo}
+                    </span>
+                    <span className="min-w-0 text-base wrap-anywhere text-amber-950">
+                      {book.title}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    title="선택 해제"
+                    aria-label={`${book.regNo} 선택 해제`}
+                    onClick={() => selectCopy(book, false)}
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded text-amber-900 hover:bg-amber-50">
+                    <X aria-hidden="true" className="h-4 w-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-sm text-amber-800">
+              선택한 도서가 없습니다.
+            </p>
+          )}
+        </section>
       )}
       {isSaveComplete && (
         <div
