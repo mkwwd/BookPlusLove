@@ -925,7 +925,9 @@ export default function BookManagementList({
             <table className="w-full min-w-max text-left text-base whitespace-nowrap">
               <thead className="border-b border-amber-900/20 text-amber-800">
                 <tr>
-                  <th scope="col" className="px-3 py-3 text-center font-medium">
+                  <th
+                    scope="col"
+                    className="sticky left-0 z-10 bg-white px-3 py-3 text-center font-medium shadow-sm">
                     선택
                   </th>
                   <th className="px-5 py-3 font-medium">표지</th>
@@ -980,7 +982,7 @@ export default function BookManagementList({
                 ) : (
                   books.map((book) => (
                     <tr key={book.copyId}>
-                      <td className="px-1">
+                      <td className="sticky left-0 z-10 bg-white px-1 shadow-sm">
                         <label className="grid min-h-11 min-w-11 cursor-pointer place-items-center">
                           <input
                             type="checkbox"

@@ -530,9 +530,24 @@ test('category views omit the global book tabs, including the missing-category v
   assert.equal(ui().render().filter(isTab).length, 2);
 });
 
-test('all-books management cells stay pinned to the right without changing edit actions', () => {
+test('all-books selection stays pinned left and management stays pinned right', () => {
   const runtime = ui();
   const tree = runtime.render();
+  const selectionHeader = tree.find(
+    (node) => node.type === 'th' && node.props.children === '선택',
+  );
+  const selectionCell = tree.find(
+    (node) =>
+      node.type === 'td' &&
+      nodes(node).some((child) => child.props?.type === 'checkbox'),
+  );
+  assert.ok(selectionHeader);
+  assert.ok(selectionCell);
+  for (const cell of [selectionHeader, selectionCell]) {
+    const classes = cell.props.className.split(' ');
+    for (const name of ['sticky', 'left-0', 'z-10', 'bg-white'])
+      assert.ok(classes.includes(name), `${cell.type}: ${name}`);
+  }
   const header = tree.find(
     (node) => node.type === 'th' && node.props.children === '관리',
   );
