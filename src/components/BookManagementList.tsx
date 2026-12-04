@@ -5,7 +5,6 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Check,
-  ChevronDown,
   Printer,
   Search,
   SquarePen,
@@ -707,15 +706,15 @@ export default function BookManagementList({
   const [selectedCopies, setSelectedCopies] = useState(
     new Map<number, BookRow>(),
   );
-  const [isLabelPrintOpen, setIsLabelPrintOpen] = useState(false);
-  const [isSelectionCollapsed, setIsSelectionCollapsed] = useState(false);
+  const [labelStep, setLabelStep] = useState<'selection' | 'print' | null>(
+    null,
+  );
   const [sort, setSort] = useState<'latest' | 'reg_no' | 'category' | 'title'>(
     'latest',
   );
   const scrollRef = useHorizontalWheel();
 
   const selectCopy = (book: BookRow, checked: boolean) => {
-    if (checked && selectedCopies.size === 0) setIsSelectionCollapsed(false);
     setSelectedCopies((previous) => {
       const next = new Map(previous);
       if (checked) next.set(book.copyId, book);
@@ -828,20 +827,8 @@ export default function BookManagementList({
     selectedCopies.values(),
     (copy) => books.find((book) => book.copyId === copy.copyId) ?? copy,
   );
-  const showSelection = activeTab === 'all' && labelBooks.length > 0;
-  const selectionPadding = showSelection
-    ? isSelectionCollapsed
-      ? 'pb-24'
-      : 'pb-[min(13rem,55dvh)]'
-    : '';
-  const toastPosition = showSelection
-    ? isSelectionCollapsed
-      ? 'bottom-24'
-      : 'bottom-[min(13rem,55dvh)]'
-    : 'bottom-6';
-
   return (
-    <div className={`space-y-6 ${selectionPadding}`}>
+    <div className="space-y-6">
       {deleteError && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-5 py-3 text-base text-red-700">
           {deleteError.message}
@@ -1013,6 +1000,22 @@ export default function BookManagementList({
 
       {activeTab === 'all' && (
         <>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              disabled={labelBooks.length === 0}
+              onClick={() => setLabelStep('selection')}
+              className="inline-flex min-h-11 items-center gap-2 rounded border border-amber-900/30 bg-white px-3 py-2 text-base font-medium text-amber-950 hover:bg-amber-50 disabled:opacity-50">
+              <Printer aria-hidden="true" className="h-4 w-4 shrink-0" />
+              라벨 인쇄
+              <span
+                aria-live="polite"
+                className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-red-900 px-1.5 text-xs font-semibold text-white tabular-nums">
+                {labelBooks.length}
+              </span>
+            </button>
+          </div>
           <div
             ref={scrollRef}
             className="scrollbar-visible max-h-[70vh] max-w-full overflow-auto rounded-lg border border-amber-900/20 bg-white/40 shadow-sm backdrop-blur-sm">
@@ -1197,88 +1200,66 @@ export default function BookManagementList({
           </button>
         </div>
       )}
-      {showSelection && (
-        <section
-          aria-label="선택한 도서"
-          className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto flex max-h-[min(11rem,46dvh)] max-w-2xl flex-col overflow-hidden rounded-lg border border-amber-900/20 bg-white/90 shadow-lg backdrop-blur-md">
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 sm:px-4">
-            <h3 className="flex items-baseline gap-2 font-serif text-lg text-amber-950">
-              선택한 도서
-              <span
-                aria-live="polite"
-                className="font-sans text-sm font-medium text-amber-800">
-                {labelBooks.length}권
-              </span>
-            </h3>
-            <div className="flex flex-wrap items-center gap-1.5">
+      {labelStep === 'selection' && (
+        <Modal
+          title="라벨 인쇄할 도서"
+          onClose={() => setLabelStep(null)}
+          footer={
+            <>
               <button
                 type="button"
                 aria-label="라벨 선택 해제"
+                disabled={labelBooks.length === 0}
                 onClick={() => setSelectedCopies(new Map())}
-                className="min-h-10 rounded px-2 text-sm text-amber-950 hover:bg-amber-50">
+                className="min-h-11 rounded border border-amber-900/25 bg-white px-4 py-2 text-base text-amber-950 hover:bg-amber-50 disabled:opacity-50">
                 전체 해제
               </button>
               <button
                 type="button"
-                onClick={() => setIsLabelPrintOpen(true)}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded bg-red-900 px-2.5 text-sm font-medium text-white hover:bg-red-800">
+                disabled={labelBooks.length === 0}
+                onClick={() => setLabelStep('print')}
+                className="inline-flex min-h-11 items-center gap-2 rounded bg-red-900 px-4 py-2 text-base font-medium text-white hover:bg-red-800 disabled:opacity-50">
                 <Printer aria-hidden="true" className="h-4 w-4 shrink-0" />
-                라벨 인쇄하기
+                인쇄 미리보기
               </button>
-              <button
-                type="button"
-                aria-controls="label-selection-items"
-                aria-expanded={!isSelectionCollapsed}
-                aria-label={
-                  isSelectionCollapsed ? '선택 목록 펼치기' : '선택 목록 접기'
-                }
-                title={
-                  isSelectionCollapsed ? '선택 목록 펼치기' : '선택 목록 접기'
-                }
-                onClick={() =>
-                  setIsSelectionCollapsed((collapsed) => !collapsed)
-                }
-                className="grid h-10 w-10 shrink-0 place-items-center rounded text-amber-900 hover:bg-amber-50">
-                <ChevronDown
-                  aria-hidden="true"
-                  className={`h-5 w-5 ${isSelectionCollapsed ? 'rotate-180' : ''}`}
-                />
-              </button>
-            </div>
-          </div>
-          <ul
-            id="label-selection-items"
-            hidden={isSelectionCollapsed}
-            className="min-h-0 [scrollbar-width:thin] divide-y divide-amber-900/10 overflow-y-auto overscroll-contain border-t border-amber-900/10">
-            {labelBooks.map((book) => (
-              <li
-                key={book.copyId}
-                className="flex min-h-10 items-center justify-between gap-2 pl-3 sm:pl-4">
-                <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2">
-                  <span className="font-mono text-sm text-amber-800">
-                    {book.regNo}
-                  </span>
-                  <span className="min-w-0 text-sm wrap-anywhere text-amber-950">
-                    {book.title}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  title="선택 해제"
-                  aria-label={`${book.regNo} 선택 해제`}
-                  onClick={() => selectCopy(book, false)}
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded text-amber-900 hover:bg-amber-50">
-                  <X aria-hidden="true" className="h-4 w-4" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
+            </>
+          }>
+          {labelBooks.length > 0 ? (
+            <ul
+              aria-label="선택한 도서"
+              className="divide-y divide-amber-900/10">
+              {labelBooks.map((book) => (
+                <li
+                  key={book.copyId}
+                  className="flex min-h-11 items-center justify-between gap-2 py-1">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                    <span className="font-mono text-sm text-amber-800">
+                      {book.regNo}
+                    </span>
+                    <span className="min-w-0 text-base wrap-anywhere text-amber-950">
+                      {book.title}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    title="선택 해제"
+                    aria-label={`${book.regNo} 선택 해제`}
+                    onClick={() => selectCopy(book, false)}
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded text-amber-900 hover:bg-amber-50">
+                    <X aria-hidden="true" className="h-4 w-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-base text-amber-800">선택한 도서가 없습니다.</p>
+          )}
+        </Modal>
       )}
       {isSaveComplete && (
         <div
           role="status"
-          className={`fixed right-4 left-4 z-50 flex items-center gap-3 rounded-lg border border-green-800/20 bg-white p-4 text-green-900 shadow-lg sm:left-auto sm:max-w-md ${toastPosition}`}>
+          className="fixed right-4 bottom-6 left-4 z-50 flex items-center gap-3 rounded-lg border border-green-800/20 bg-white p-4 text-green-900 shadow-lg sm:left-auto sm:max-w-md">
           <Check aria-hidden="true" className="h-5 w-5 shrink-0" />
           <p className="min-w-0 flex-1 text-base break-keep">
             도서 정보가 수정되었습니다.
@@ -1294,10 +1275,10 @@ export default function BookManagementList({
         </div>
       )}
 
-      {isLabelPrintOpen && (
+      {labelStep === 'print' && (
         <BookLabelPrint
           books={labelBooks}
-          onClose={() => setIsLabelPrintOpen(false)}
+          onClose={() => setLabelStep('selection')}
         />
       )}
       {editingBook && (

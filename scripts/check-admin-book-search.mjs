@@ -607,25 +607,23 @@ test('page controls use server totals and request the next 50 with an abort sign
   assert.ok(runtime.query.queryKey.includes(2));
 });
 
-test('selected copies appear in a fixed, collapsible panel and can be removed before printing', () => {
+test('the label button counts selected copies and opens their review before printing', () => {
   const runtime = ui();
   const panel = (tree) =>
-    tree.find(
-      (node) =>
-        node.type === 'section' && node.props['aria-label'] === '선택한 도서',
-    );
+    tree.find((node) => node.props?.title === '라벨 인쇄할 도서');
   const button = (tree) =>
     tree.find(
       (node) =>
-        node.type === 'button' &&
-        node.props.children?.includes?.('라벨 인쇄하기'),
+        node.type === 'button' && node.props.children?.includes?.('라벨 인쇄'),
     );
   const checkbox = (tree) =>
     tree.find((node) => node.props?.type === 'checkbox');
   let tree = runtime.render();
   assert.equal(panel(tree), undefined);
+  assert.equal(button(tree).props.disabled, true);
   checkbox(tree).props.onChange({ target: { checked: true } });
-  assert.match(panel(runtime.render()).props.className, /\bfixed\b/);
+  assert.equal(panel(runtime.render()), undefined);
+  assert.equal(button(runtime.render()).props.disabled, false);
   runtime
     .render()
     .find((node) => node.type === 'button' && node.props.children === '다음')
@@ -648,29 +646,15 @@ test('selected copies appear in a fixed, collapsible panel and can be removed be
   runtime.flush();
   runtime.result.data = { ...runtime.result.data, page: 1, books: [] };
   tree = runtime.render();
+  assert.equal(panel(tree), undefined);
+  assert.ok(nodes(button(tree)).some((node) => node.props.children === 2));
+  button(tree).props.onClick();
+  tree = runtime.render();
   const selection = panel(tree);
   assert.ok(selection);
-  assert.ok(nodes(selection).includes(button(tree)));
   for (const title of ['Book', 'Second book']) {
     assert.ok(nodes(selection).some((node) => node.props.children === title));
   }
-  const toggle = (tree) =>
-    nodes(panel(tree)).find(
-      (node) =>
-        node.type === 'button' &&
-        node.props['aria-controls'] === 'label-selection-items',
-    );
-  assert.equal(toggle(tree).props['aria-expanded'], true);
-  toggle(tree).props.onClick();
-  tree = runtime.render();
-  assert.equal(toggle(tree).props['aria-expanded'], false);
-  assert.equal(
-    nodes(panel(tree)).find((node) => node.type === 'ul').props.hidden,
-    true,
-  );
-  assert.ok(button(tree));
-  toggle(tree).props.onClick();
-  tree = runtime.render();
   nodes(selection)
     .find((node) => node.props['aria-label'] === 'MB000001 선택 해제')
     .props.onClick();
@@ -679,7 +663,9 @@ test('selected copies appear in a fixed, collapsible panel and can be removed be
     tree.some((node) => node.props['aria-label'] === 'MB000001 선택 해제'),
     false,
   );
-  button(tree).props.onClick();
+  nodes(panel(tree).props.footer)
+    .find((node) => node.props.children?.includes?.('인쇄 미리보기'))
+    .props.onClick();
   const dialog = runtime
     .render()
     .find((node) => node.type === 'BookLabelPrint');
@@ -688,11 +674,19 @@ test('selected copies appear in a fixed, collapsible panel and can be removed be
     ['MB000002'],
   );
   dialog.props.onClose();
-  runtime
-    .render()
+  nodes(panel(runtime.render()).props.footer)
     .find((node) => node.props?.['aria-label'] === '라벨 선택 해제')
     .props.onClick();
+  const empty = panel(runtime.render());
+  assert.equal(
+    nodes(empty.props.footer).find((node) =>
+      node.props.children?.includes?.('인쇄 미리보기'),
+    ).props.disabled,
+    true,
+  );
+  empty.props.onClose();
   assert.equal(panel(runtime.render()), undefined);
+  assert.equal(button(runtime.render()).props.disabled, true);
 });
 
 test('sort labels, query key and page reset follow the chosen order without clearing search', async () => {
