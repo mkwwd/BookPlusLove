@@ -37,6 +37,8 @@ interface BookRow {
   publisher: string | null;
   cover_url: string | null;
   description: string | null;
+  volume: string | null;
+  series_title: string | null;
   page: string | null;
   price: string | null;
   pub_date: string | null;
@@ -56,6 +58,8 @@ interface BookDetail {
   publisher: string | null;
   coverUrl: string | null;
   description: string | null;
+  volume: string | null;
+  seriesTitle: string | null;
   page: string | null;
   price: string | null;
   pubDate: string | null;
@@ -75,7 +79,7 @@ async function getBook(
   const { data } = await supabaseServer
     .from('books')
     .select(
-      `id, isbn, title, author, publisher, cover_url, description, page, price, pub_date, category_code, author_code, aladin_item_id, is_recommended,
+      `id, isbn, title, author, publisher, cover_url, description, volume, series_title, page, price, pub_date, category_code, author_code, aladin_item_id, is_recommended,
       book_categories(label, main_code, book_category_groups(label)),
       book_copies(id, reg_no, status${isAdmin ? ', donor_name, donor_user_id' : ''})`,
     )
@@ -98,6 +102,8 @@ async function getBook(
     publisher: data.publisher,
     coverUrl: data.cover_url,
     description: data.description,
+    volume: data.volume,
+    seriesTitle: data.series_title,
     page: data.page,
     price: data.price,
     pubDate: data.pub_date,
@@ -170,6 +176,9 @@ export default async function BookDetailPage({
                 author: book.author,
                 publisher: book.publisher,
                 coverUrl: book.coverUrl,
+                description: book.description,
+                volume: book.volume,
+                seriesTitle: book.seriesTitle,
                 page: book.page,
                 price: book.price,
                 pubDate: book.pubDate,

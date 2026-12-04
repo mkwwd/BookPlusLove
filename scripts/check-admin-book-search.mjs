@@ -59,6 +59,9 @@ function api({ total = 121, authError, dbError, listError } = {}) {
                 id: 1,
                 title: 'First book',
                 author: 'Alice',
+                description: 'Summary',
+                volume: '2',
+                series_title: 'Series',
                 book_categories: null,
                 is_recommended: false,
               },
@@ -92,6 +95,9 @@ test('loads only 50 copies, with a count-only query and deterministic descending
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.books.length, 50);
+  assert.equal(body.books[0].description, 'Summary');
+  assert.equal(body.books[0].volume, '2');
+  assert.equal(body.books[0].seriesTitle, 'Series');
   assert.equal(body.total, 121);
   assert.equal(body.page, 1);
   assert.equal(body.pageSize, 50);

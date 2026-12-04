@@ -50,6 +50,8 @@ const data = {
   page: '200',
   price: '11000',
   description: 'Summary',
+  volume: '2',
+  series_title: 'Series',
   category_code: '010',
   author_code: 'A',
   is_recommended: true,
@@ -124,6 +126,9 @@ test('detail editing is admin-only and preserves the selected copy and existing 
       assert.equal(book.donorUserId, 7);
       assert.equal(book.aladinItemId, 123);
       assert.equal(book.categoryMain, '000');
+      assert.equal(book.description, 'Summary');
+      assert.equal(book.volume, '2');
+      assert.equal(book.seriesTitle, 'Series');
     }
   }
 });

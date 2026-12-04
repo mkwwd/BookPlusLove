@@ -101,7 +101,7 @@ function patchFixture(existingIsbn = null, updateError = null) {
   });
   return {
     writes,
-    patch: (isbn) =>
+    patch: (isbn, fields = {}) =>
       PATCH(
         {
           json: async () => ({
@@ -109,6 +109,7 @@ function patchFixture(existingIsbn = null, updateError = null) {
             regNo: 'MB000001',
             status: '대여가능',
             isbn,
+            ...fields,
           }),
         },
         { params: Promise.resolve({ copyId: '1' }) },
@@ -135,6 +136,84 @@ test('PATCH stores old ISBN without converting it, preserves unchanged legacy va
   }
   const fixture = patchFixture(null, { code: '23505' });
   assert.equal((await fixture.patch('0-306-40615-2')).status, 500);
+});
+
+test('book metadata edit writes or clears the new fields without resetting recommendation', async () => {
+  const fixture = patchFixture();
+  assert.equal(
+    (
+      await fixture.patch('', {
+        description: '  First line\nSecond line  ',
+        volume: ' 2 ',
+        seriesTitle: ' ',
+      })
+    ).status,
+    200,
+  );
+  const values = fixture.writes[0].values;
+  assert.equal(values.description, 'First line\nSecond line');
+  assert.equal(values.volume, '2');
+  assert.equal(values.series_title, null);
+  assert.equal(Object.hasOwn(values, 'is_recommended'), false);
+
+  const olderClient = patchFixture();
+  assert.equal((await olderClient.patch('')).status, 200);
+  for (const name of ['description', 'volume', 'series_title']) {
+    assert.equal(Object.hasOwn(olderClient.writes[0].values, name), false);
+  }
+});
+
+test('recommendation changes only book recommendation after admin and input checks', async () => {
+  const calls = [];
+  let authError = null;
+  let data = { id: 0 };
+  const { PATCH } = load('src/app/api/admin/books/recommendation/route.ts', {
+    '@/utils/supabase/admin': {
+      requireAdmin: async () => ({ error: authError }),
+    },
+    '@/utils/supabase/server': {
+      supabaseServer: {
+        from(table) {
+          calls.push(table);
+          return {
+            update(values) {
+              calls.push(values);
+              return this;
+            },
+            eq(name, value) {
+              calls.push([name, value]);
+              return this;
+            },
+            select() {
+              return this;
+            },
+            async maybeSingle() {
+              return { data, error: null };
+            },
+          };
+        },
+      },
+    },
+  });
+  const patch = (body) => PATCH({ json: async () => body });
+  authError = Response.json({}, { status: 403 });
+  assert.equal((await patch({ bookId: 0, isRecommended: true })).status, 403);
+  authError = null;
+  assert.equal((await patch({ bookId: 0, isRecommended: 'true' })).status, 400);
+  assert.equal(calls.length, 0);
+  for (const isRecommended of [true, false]) {
+    assert.equal(
+      (await patch({ bookId: 0, isRecommended, title: 'Do not overwrite' }))
+        .status,
+      200,
+    );
+    assert.equal(calls[0], 'books');
+    assert.deepEqual({ ...calls[1] }, { is_recommended: isRecommended });
+    assert.deepEqual(calls[2], ['id', 0]);
+    calls.length = 0;
+  }
+  data = null;
+  assert.equal((await patch({ bookId: 0, isRecommended: true })).status, 404);
 });
 
 function nodes(tree) {
@@ -415,6 +494,9 @@ test('edit form accepts an old ISBN and calls onSaved only after PATCH succeeds'
           regNo: 'MB000001',
           status: '대여가능',
           aladinItemId: 12345,
+          description: 'Summary',
+          volume: '2',
+          seriesTitle: 'Series',
         },
         categories: [],
         onSaved: () => {
@@ -424,12 +506,26 @@ test('edit form accepts an old ISBN and calls onSaved only after PATCH succeeds'
         isDeleting: false,
       }),
     );
+    for (const [name, value] of [
+      ['description', 'Summary'],
+      ['volume', '2'],
+      ['seriesTitle', 'Series'],
+    ]) {
+      assert.equal(
+        tree.find((node) => node.props.name === name)?.props.value,
+        value,
+      );
+    }
     tree
       .find((n) => n.type === 'button' && n.props.children === '저장')
       .props.onClick();
     assert.ok(pending, 'Save mutation must run for an ISBN-10 book');
     await pending;
     assert.equal(sent.isbn, '0-8044-2957-X');
+    assert.equal(sent.description, 'Summary');
+    assert.equal(sent.volume, '2');
+    assert.equal(sent.seriesTitle, 'Series');
+    assert.equal(Object.hasOwn(sent, 'isRecommended'), false);
     assert.equal(
       sent.aladinItemId,
       12345,
@@ -438,4 +534,91 @@ test('edit form accepts an old ISBN and calls onSaved only after PATCH succeeds'
     assert.equal(saved, ok ? 1 : 0);
     assert.equal(Boolean(error), !ok);
   }
+});
+
+test('edit recommendation buttons update immediately and keep unsaved form changes', async () => {
+  const states = [];
+  const requests = [];
+  let cursor = 0;
+  let pending;
+  let changed = 0;
+  const { EditBookForm } = load(
+    'src/components/BookManagementList.tsx',
+    {
+      react: {
+        useState(initial) {
+          const index = cursor++;
+          if (!(index in states)) states[index] = initial;
+          return [
+            states[index],
+            (value) => {
+              states[index] = value;
+            },
+          ];
+        },
+      },
+      '@tanstack/react-query': {
+        useMutation: (options) => ({
+          mutate(variables) {
+            pending = options
+              .mutationFn(variables)
+              .then((result) => options.onSuccess?.(result, variables));
+          },
+        }),
+      },
+      'react/jsx-runtime': {
+        jsx: (type, props) => ({ type, props }),
+        jsxs: (type, props) => ({ type, props }),
+      },
+    },
+    '\nexport { EditBookForm };',
+    {
+      fetch: async (url, options) => {
+        requests.push({ url, body: JSON.parse(options.body) });
+        return Response.json({ ok: true });
+      },
+    },
+  );
+  const render = () => {
+    cursor = 0;
+    return nodes(
+      EditBookForm({
+        book: {
+          bookId: 2,
+          title: 'Book',
+          isRecommended: false,
+          description: 'Original',
+        },
+        categories: [],
+        onRecommendationChanged: () => {
+          changed++;
+        },
+        onSaved: () =>
+          assert.fail('recommendation must not save or close the form'),
+      }),
+    );
+  };
+  const description = () =>
+    render().find(
+      (node) => node.type === 'textarea' && node.props.name === 'description',
+    );
+  description().props.onChange({ target: { value: 'Unsaved edit' } });
+  for (const [label, isRecommended] of [
+    ['추천 도서로 지정', true],
+    ['추천 해제', false],
+  ]) {
+    const button = render().find(
+      (node) =>
+        node.type === 'button' && node.props.children?.includes?.(label),
+    );
+    assert.ok(button);
+    button.props.onClick();
+    await pending;
+    assert.deepEqual(requests.at(-1), {
+      url: '/api/admin/books/recommendation',
+      body: { bookId: 2, isRecommended },
+    });
+    assert.equal(description().props.value, 'Unsaved edit');
+  }
+  assert.equal(changed, 2);
 });

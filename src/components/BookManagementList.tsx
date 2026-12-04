@@ -3,7 +3,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Printer, Search, SquarePen, Trash2, X } from 'lucide-react';
+import {
+  Check,
+  Printer,
+  Search,
+  SquarePen,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
 
 import BookLabelPrint from '@/components/BookLabelPrint';
 import IsbnCompareModal, {
@@ -28,7 +36,9 @@ const LOOKUP_FIELDS: LookupFieldKey[] = [
   'page',
   'price',
   'pubDate',
+  'volume',
   'coverUrl',
+  'description',
 ];
 
 const STATUS_STYLE: Record<string, string> = {
@@ -49,7 +59,7 @@ export interface BookCategory {
 
 export interface BookRow {
   copyId: number;
-  bookId: number;
+  bookId: number | null;
   regNo: string;
   status: string;
   donorName: string | null;
@@ -59,6 +69,9 @@ export interface BookRow {
   author: string | null;
   publisher: string | null;
   coverUrl: string | null;
+  description: string | null;
+  volume: string | null;
+  seriesTitle: string | null;
   page: string | null;
   price: string | null;
   pubDate: string | null;
@@ -77,16 +90,33 @@ interface BookListResponse {
   pageSize: number;
 }
 
+async function updateRecommendation(values: {
+  bookId: number | null;
+  isRecommended: boolean;
+}) {
+  const response = await fetch('/api/admin/books/recommendation', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(values),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.error ?? '추천 상태를 변경하지 못했습니다.');
+  }
+}
+
 export function EditBookForm({
   book,
   categories,
   onSaved,
+  onRecommendationChanged,
   onDelete,
   isDeleting = false,
 }: {
   book: BookRow;
   categories: BookCategory[];
   onSaved: () => void;
+  onRecommendationChanged?: () => void;
   onDelete?: () => void;
   isDeleting?: boolean;
 }) {
@@ -101,6 +131,9 @@ export function EditBookForm({
   const [page, setPage] = useState(book.page ?? '');
   const [price, setPrice] = useState(book.price ?? '');
   const [pubDate, setPubDate] = useState(formatPublicationDate(book.pubDate));
+  const [volume, setVolume] = useState(book.volume ?? '');
+  const [seriesTitle, setSeriesTitle] = useState(book.seriesTitle ?? '');
+  const [description, setDescription] = useState(book.description ?? '');
   const [authorCode, setAuthorCode] = useState(book.authorCode ?? '');
   const [categoryMain, setCategoryMain] = useState(book.categoryMain ?? '');
   const [category, setCategory] = useState(book.categoryCode ?? '');
@@ -108,6 +141,17 @@ export function EditBookForm({
   const [regNo, setRegNo] = useState(book.regNo);
   const [status, setStatus] = useState(book.status);
   const [isRecommended, setIsRecommended] = useState(book.isRecommended);
+  const {
+    mutate: changeRecommendation,
+    isPending: isChangingRecommendation,
+    error: recommendationError,
+  } = useMutation({
+    mutationFn: updateRecommendation,
+    onSuccess: (_, { isRecommended }) => {
+      setIsRecommended(isRecommended);
+      onRecommendationChanged?.();
+    },
+  });
   const [formError, setFormError] = useState<string | null>(null);
 
   const [isbnLookupError, setIsbnLookupError] = useState<string | null>(null);
@@ -146,6 +190,8 @@ export function EditBookForm({
     if (values.price !== undefined) setPrice(values.price);
     if (values.pubDate !== undefined)
       setPubDate(formatPublicationDate(values.pubDate));
+    if (values.volume !== undefined) setVolume(values.volume);
+    if (values.description !== undefined) setDescription(values.description);
     if (values.coverUrl !== undefined) {
       setCoverUrl(values.coverUrl);
       if (coverFile) {
@@ -191,6 +237,9 @@ export function EditBookForm({
           page,
           price,
           pubDate,
+          volume,
+          seriesTitle,
+          description,
           authorCode,
           category,
           donorName,
@@ -198,7 +247,6 @@ export function EditBookForm({
             donorName.trim() === book.donorName ? book.donorUserId : null,
           regNo,
           status,
-          isRecommended,
           aladinItemId: book.aladinItemId,
         }),
       });
@@ -384,16 +432,35 @@ export function EditBookForm({
             ))}
           </select>
         </div>
-        <div className="flex items-center">
-          <label className="flex items-center gap-2 text-base font-medium text-amber-950">
-            <input
-              type="checkbox"
-              checked={isRecommended}
-              onChange={(e) => setIsRecommended(e.target.checked)}
-              className="h-4 w-4 rounded border-amber-900/30 text-red-900 focus:ring-2 focus:ring-amber-900/30"
-            />
+        <div>
+          <p className="mb-1.5 text-base font-medium text-amber-950">
             추천 도서
-          </label>
+          </p>
+          <button
+            type="button"
+            disabled={isChangingRecommendation || book.bookId === null}
+            onClick={() =>
+              changeRecommendation({
+                bookId: book.bookId,
+                isRecommended: !isRecommended,
+              })
+            }
+            className="inline-flex min-h-11 items-center gap-2 rounded border border-amber-900/30 bg-white px-4 py-2.5 text-base font-medium text-amber-950 transition hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-900 disabled:opacity-50">
+            <Star
+              aria-hidden="true"
+              className={`h-4 w-4 shrink-0 ${isRecommended ? 'fill-amber-300 text-amber-800' : ''}`}
+            />
+            {isChangingRecommendation
+              ? '반영 중...'
+              : isRecommended
+                ? '추천 해제'
+                : '추천 도서로 지정'}
+          </button>
+          {recommendationError && (
+            <p role="alert" className="mt-1.5 text-sm text-red-700">
+              {recommendationError.message}
+            </p>
+          )}
         </div>
         <div>
           <label className="mb-1.5 block text-base font-medium text-amber-950">
@@ -464,6 +531,36 @@ export function EditBookForm({
             </select>
           </div>
         </div>
+        <label className="space-y-1.5 text-base font-medium text-amber-950">
+          <span className="block">권차</span>
+          <input
+            type="text"
+            name="volume"
+            value={volume}
+            onChange={(e) => setVolume(e.target.value)}
+            className="block w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base font-normal focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
+          />
+        </label>
+        <label className="space-y-1.5 text-base font-medium text-amber-950">
+          <span className="block">시리즈명</span>
+          <input
+            type="text"
+            name="seriesTitle"
+            value={seriesTitle}
+            onChange={(e) => setSeriesTitle(e.target.value)}
+            className="block w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base font-normal focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
+          />
+        </label>
+        <label className="space-y-1.5 text-base font-medium text-amber-950 sm:col-span-2">
+          <span className="block">줄거리</span>
+          <textarea
+            name="description"
+            rows={4}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className="block w-full resize-y rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base font-normal focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
+          />
+        </label>
         <div className="sm:col-span-2">
           <label className="mb-1.5 block text-base font-medium text-amber-950">
             표지 이미지
@@ -571,6 +668,8 @@ export function EditBookForm({
             page,
             price,
             pubDate,
+            volume,
+            description,
             coverUrl: coverPreview || coverUrl,
           }}
           onApply={handleApplyLookup}
@@ -693,35 +792,10 @@ export default function BookManagementList({
   const {
     mutate: unrecommendBook,
     isPending: isUnrecommending,
-    variables: unrecommendingCopyId,
+    variables: unrecommendingBook,
     error: unrecommendError,
   } = useMutation({
-    mutationFn: async (book: BookRow) => {
-      const res = await fetch(`/api/admin/books/${book.copyId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: book.title,
-          isbn: book.isbn ?? '',
-          author: book.author ?? '',
-          publisher: book.publisher ?? '',
-          coverUrl: book.coverUrl ?? '',
-          page: book.page ?? '',
-          price: book.price ?? '',
-          pubDate: book.pubDate ?? '',
-          authorCode: book.authorCode ?? '',
-          category: book.categoryCode ?? '',
-          donorName: book.donorName ?? '',
-          donorUserId: book.donorUserId,
-          regNo: book.regNo,
-          status: book.status,
-          isRecommended: false,
-          aladinItemId: book.aladinItemId,
-        }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? '해제에 실패했습니다.');
-    },
+    mutationFn: updateRecommendation,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-books'] });
     },
@@ -901,10 +975,16 @@ export default function BookManagementList({
                       <button
                         type="button"
                         disabled={
-                          isUnrecommending &&
-                          unrecommendingCopyId?.copyId === book.copyId
+                          book.bookId === null ||
+                          (isUnrecommending &&
+                            unrecommendingBook?.bookId === book.bookId)
                         }
-                        onClick={() => unrecommendBook(book)}
+                        onClick={() =>
+                          unrecommendBook({
+                            bookId: book.bookId,
+                            isRecommended: false,
+                          })
+                        }
                         className="rounded border border-amber-900/30 bg-white px-3 py-1.5 text-sm font-medium text-amber-950 transition hover:bg-amber-50 disabled:opacity-50">
                         해제
                       </button>
@@ -1198,6 +1278,9 @@ export default function BookManagementList({
           <EditBookForm
             book={editingBook}
             categories={categories}
+            onRecommendationChanged={() => {
+              void queryClient.invalidateQueries({ queryKey: ['admin-books'] });
+            }}
             onSaved={() => {
               setEditingBook(null);
               setIsSaveComplete(true);

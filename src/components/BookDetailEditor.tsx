@@ -103,6 +103,12 @@ export default function BookDetailEditor({ books }: { books: BookRow[] }) {
               key={book.copyId}
               book={book}
               categories={categories}
+              onRecommendationChanged={() => {
+                void queryClient.invalidateQueries({
+                  queryKey: ['admin-books'],
+                });
+                router.refresh();
+              }}
               onSaved={() => {
                 setEditingId(null);
                 setSaved(true);
