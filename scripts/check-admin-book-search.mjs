@@ -607,8 +607,13 @@ test('page controls use server totals and request the next 50 with an abort sign
   assert.ok(runtime.query.queryKey.includes(2));
 });
 
-test('selected copies are listed below pagination and can be removed before label printing', () => {
+test('selected copies appear in a fixed, collapsible panel and can be removed before printing', () => {
   const runtime = ui();
+  const panel = (tree) =>
+    tree.find(
+      (node) =>
+        node.type === 'section' && node.props['aria-label'] === '선택한 도서',
+    );
   const button = (tree) =>
     tree.find(
       (node) =>
@@ -618,9 +623,9 @@ test('selected copies are listed below pagination and can be removed before labe
   const checkbox = (tree) =>
     tree.find((node) => node.props?.type === 'checkbox');
   let tree = runtime.render();
-  assert.ok(button(tree), 'print button belongs to the selection review');
-  assert.equal(button(tree).props.disabled, true);
+  assert.equal(panel(tree), undefined);
   checkbox(tree).props.onChange({ target: { checked: true } });
+  assert.match(panel(runtime.render()).props.className, /\bfixed\b/);
   runtime
     .render()
     .find((node) => node.type === 'button' && node.props.children === '다음')
@@ -643,21 +648,29 @@ test('selected copies are listed below pagination and can be removed before labe
   runtime.flush();
   runtime.result.data = { ...runtime.result.data, page: 1, books: [] };
   tree = runtime.render();
-  const selection = tree.find(
-    (node) =>
-      node.type === 'section' && node.props['aria-label'] === '선택한 도서',
-  );
+  const selection = panel(tree);
   assert.ok(selection);
-  assert.ok(
-    tree.indexOf(selection) >
-      tree.findIndex(
-        (node) => node.type === 'button' && node.props.children === '다음',
-      ),
-  );
   assert.ok(nodes(selection).includes(button(tree)));
   for (const title of ['Book', 'Second book']) {
     assert.ok(nodes(selection).some((node) => node.props.children === title));
   }
+  const toggle = (tree) =>
+    nodes(panel(tree)).find(
+      (node) =>
+        node.type === 'button' &&
+        node.props['aria-controls'] === 'label-selection-items',
+    );
+  assert.equal(toggle(tree).props['aria-expanded'], true);
+  toggle(tree).props.onClick();
+  tree = runtime.render();
+  assert.equal(toggle(tree).props['aria-expanded'], false);
+  assert.equal(
+    nodes(panel(tree)).find((node) => node.type === 'ul').props.hidden,
+    true,
+  );
+  assert.ok(button(tree));
+  toggle(tree).props.onClick();
+  tree = runtime.render();
   nodes(selection)
     .find((node) => node.props['aria-label'] === 'MB000001 선택 해제')
     .props.onClick();
@@ -679,7 +692,7 @@ test('selected copies are listed below pagination and can be removed before labe
     .render()
     .find((node) => node.props?.['aria-label'] === '라벨 선택 해제')
     .props.onClick();
-  assert.equal(button(runtime.render()).props.disabled, true);
+  assert.equal(panel(runtime.render()), undefined);
 });
 
 test('sort labels, query key and page reset follow the chosen order without clearing search', async () => {
