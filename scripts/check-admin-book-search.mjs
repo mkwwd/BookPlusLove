@@ -375,6 +375,7 @@ function ui(categoryCode = '', categoryView = false) {
       '@/hooks/useHorizontalWheel': {
         useHorizontalWheel: () => ({ current: null }),
       },
+      '@/components/BookLabelPrint': { default: 'BookLabelPrint' },
       '@/lib/publicationDate': {
         formatPublicationDate: (value) => value ?? '',
       },
@@ -583,6 +584,55 @@ test('page controls use server totals and request the next 50 with an abort sign
   );
   assert.equal(request.options.signal, signal);
   assert.ok(runtime.query.queryKey.includes(2));
+});
+
+test('label printing retains the selected copies across pages and search', () => {
+  const runtime = ui();
+  const button = (tree) =>
+    tree.find(
+      (node) =>
+        node.type === 'button' && node.props.children?.includes('라벨 인쇄 ('),
+    );
+  const checkbox = (tree) =>
+    tree.find((node) => node.props?.type === 'checkbox');
+  let tree = runtime.render();
+  assert.equal(button(tree).props.disabled, true);
+  checkbox(tree).props.onChange({ target: { checked: true } });
+  runtime
+    .render()
+    .find((node) => node.type === 'button' && node.props.children === '다음')
+    .props.onClick();
+  runtime.result.data = {
+    ...runtime.result.data,
+    page: 2,
+    books: [{ copyId: 2, regNo: 'MB000002', title: 'Second book' }],
+  };
+  tree = runtime.render();
+  assert.equal(checkbox(tree).props.checked, false);
+  checkbox(tree).props.onChange({ target: { checked: true } });
+  runtime
+    .render()
+    .find(
+      (node) => node.props?.['aria-label'] === '제목, 저자 또는 등록번호 검색',
+    )
+    .props.onChange({ target: { value: 'nothing' } });
+  runtime.render();
+  runtime.flush();
+  runtime.result.data = { ...runtime.result.data, page: 1, books: [] };
+  button(runtime.render()).props.onClick();
+  const dialog = runtime
+    .render()
+    .find((node) => node.type === 'BookLabelPrint');
+  assert.deepEqual(
+    Array.from(dialog.props.books, (book) => book.regNo),
+    ['MB000001', 'MB000002'],
+  );
+  dialog.props.onClose();
+  runtime
+    .render()
+    .find((node) => node.props?.['aria-label'] === '라벨 선택 해제')
+    .props.onClick();
+  assert.equal(button(runtime.render()).props.disabled, true);
 });
 
 test('sort labels, query key and page reset follow the chosen order without clearing search', async () => {

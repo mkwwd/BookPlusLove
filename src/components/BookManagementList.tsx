@@ -3,8 +3,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Search, SquarePen, Trash2, X } from 'lucide-react';
+import { Check, Printer, Search, SquarePen, Trash2, X } from 'lucide-react';
 
+import BookLabelPrint from '@/components/BookLabelPrint';
 import IsbnCompareModal, {
   fetchIsbnLookup,
   type IsbnLookupResponse,
@@ -603,10 +604,23 @@ export default function BookManagementList({
   const [editingBook, setEditingBook] = useState<BookRow | null>(null);
   const [isSaveComplete, setIsSaveComplete] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [selectedCopies, setSelectedCopies] = useState(
+    new Map<number, BookRow>(),
+  );
+  const [isLabelPrintOpen, setIsLabelPrintOpen] = useState(false);
   const [sort, setSort] = useState<'latest' | 'reg_no' | 'category' | 'title'>(
     'latest',
   );
   const scrollRef = useHorizontalWheel();
+
+  const selectCopy = (book: BookRow, checked: boolean) => {
+    setSelectedCopies((previous) => {
+      const next = new Map(previous);
+      if (checked) next.set(book.copyId, book);
+      else next.delete(book.copyId);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (searchText.trim() === searchQuery) return;
@@ -667,7 +681,12 @@ export default function BookManagementList({
         `"${book.title}" (${book.regNo})을(를) 삭제할까요? 되돌릴 수 없습니다.`,
       )
     ) {
-      deleteBook(book.copyId, { onSuccess: onDeleted });
+      deleteBook(book.copyId, {
+        onSuccess: () => {
+          selectCopy(book, false);
+          onDeleted?.();
+        },
+      });
     }
   };
 
@@ -728,6 +747,12 @@ export default function BookManagementList({
     ? Math.max(1, Math.ceil(data.total / data.pageSize))
     : 1;
   const safePage = data?.page ?? currentPage;
+  const labelBooks = isLabelPrintOpen
+    ? Array.from(
+        selectedCopies.values(),
+        (copy) => books.find((book) => book.copyId === copy.copyId) ?? copy,
+      )
+    : [];
 
   return (
     <div className="space-y-6">
@@ -896,12 +921,35 @@ export default function BookManagementList({
 
       {activeTab === 'all' && (
         <>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={selectedCopies.size === 0}
+              onClick={() => setIsLabelPrintOpen(true)}
+              className="inline-flex min-h-11 items-center gap-2 rounded border border-amber-900/30 bg-white px-3 py-2 text-base font-medium text-amber-950 hover:bg-amber-50 disabled:opacity-50">
+              <Printer aria-hidden="true" className="h-4 w-4 shrink-0" />
+              라벨 인쇄 ({selectedCopies.size})
+            </button>
+            {selectedCopies.size > 0 && (
+              <button
+                type="button"
+                aria-label="라벨 선택 해제"
+                title="라벨 선택 해제"
+                onClick={() => setSelectedCopies(new Map())}
+                className="grid h-11 w-11 place-items-center rounded border border-amber-900/30 bg-white text-amber-950 hover:bg-amber-50">
+                <X aria-hidden="true" className="h-4 w-4" />
+              </button>
+            )}
+          </div>
           <div
             ref={scrollRef}
             className="scrollbar-visible max-h-[70vh] max-w-full overflow-auto rounded-lg border border-amber-900/20 bg-white/40 shadow-sm backdrop-blur-sm">
             <table className="w-full min-w-max text-left text-base whitespace-nowrap">
               <thead className="border-b border-amber-900/20 text-amber-800">
                 <tr>
+                  <th scope="col" className="px-3 py-3 text-center font-medium">
+                    선택
+                  </th>
                   <th className="px-5 py-3 font-medium">표지</th>
                   <th className="px-5 py-3 font-medium">등록번호</th>
                   <th className="px-5 py-3 font-medium">제목</th>
@@ -924,7 +972,7 @@ export default function BookManagementList({
                 {isLoading ? (
                   <tr>
                     <td
-                      colSpan={14}
+                      colSpan={15}
                       className="px-5 py-8 text-center text-amber-900/50">
                       불러오는 중...
                     </td>
@@ -932,7 +980,7 @@ export default function BookManagementList({
                 ) : listError && !data ? (
                   <tr>
                     <td
-                      colSpan={14}
+                      colSpan={15}
                       className="px-5 py-8 text-center text-red-700">
                       목록을 불러오지 못했습니다.
                     </td>
@@ -940,7 +988,7 @@ export default function BookManagementList({
                 ) : books.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={14}
+                      colSpan={15}
                       className="px-5 py-8 text-center text-amber-900/50">
                       {querySearch
                         ? '검색 결과가 없습니다.'
@@ -954,6 +1002,19 @@ export default function BookManagementList({
                 ) : (
                   books.map((book) => (
                     <tr key={book.copyId}>
+                      <td className="px-1">
+                        <label className="grid min-h-11 min-w-11 cursor-pointer place-items-center">
+                          <input
+                            type="checkbox"
+                            aria-label={`${book.regNo} 라벨 선택`}
+                            checked={selectedCopies.has(book.copyId)}
+                            onChange={(event) =>
+                              selectCopy(book, event.target.checked)
+                            }
+                            className="h-5 w-5 cursor-pointer accent-red-900"
+                          />
+                        </label>
+                      </td>
                       <td className="px-5 py-3">
                         {book.coverUrl ? (
                           <span
@@ -1081,6 +1142,12 @@ export default function BookManagementList({
         </div>
       )}
 
+      {isLabelPrintOpen && (
+        <BookLabelPrint
+          books={labelBooks}
+          onClose={() => setIsLabelPrintOpen(false)}
+        />
+      )}
       {editingBook && (
         <Modal title="도서 정보 수정" onClose={() => setEditingBook(null)}>
           <EditBookForm
