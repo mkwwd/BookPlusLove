@@ -1225,32 +1225,54 @@ export default function BookManagementList({
             </>
           }>
           {labelBooks.length > 0 ? (
-            <ul
-              aria-label="선택한 도서"
-              className="divide-y divide-amber-900/10">
-              {labelBooks.map((book) => (
-                <li
-                  key={book.copyId}
-                  className="flex min-h-11 items-center justify-between gap-2 py-1">
-                  <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                    <span className="font-mono text-sm text-amber-800">
-                      {book.regNo}
-                    </span>
-                    <span className="min-w-0 text-base wrap-anywhere text-amber-950">
-                      {book.title}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    title="선택 해제"
-                    aria-label={`${book.regNo} 선택 해제`}
-                    onClick={() => selectCopy(book, false)}
-                    className="grid h-11 w-11 shrink-0 place-items-center rounded text-amber-900 hover:bg-amber-50">
-                    <X aria-hidden="true" className="h-4 w-4" />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <div>
+              <p className="mb-3 text-sm font-medium text-amber-900">
+                {labelBooks.length.toLocaleString('ko-KR')}권 선택
+              </p>
+              <div className="overflow-hidden rounded-md border border-amber-900/20">
+                <table
+                  aria-label="선택한 도서"
+                  className="w-full table-fixed text-left">
+                  <thead className="border-b border-amber-900/15 bg-amber-50 text-sm text-amber-900">
+                    <tr>
+                      <th
+                        scope="col"
+                        className="w-24 px-2 py-2.5 sm:w-32 sm:px-4">
+                        등록번호
+                      </th>
+                      <th scope="col" className="px-2 py-2.5 sm:px-4">
+                        제목
+                      </th>
+                      <th scope="col" className="w-12">
+                        <span className="sr-only">선택 해제</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-amber-900/15">
+                    {labelBooks.map((book) => (
+                      <tr key={book.copyId} className="hover:bg-amber-50/50">
+                        <td className="px-2 py-2 font-mono text-sm wrap-anywhere text-amber-800 sm:px-4">
+                          {book.regNo}
+                        </td>
+                        <td className="px-2 py-2 text-base wrap-anywhere text-amber-950 sm:px-4">
+                          {book.title}
+                        </td>
+                        <td className="pr-1">
+                          <button
+                            type="button"
+                            title="선택 해제"
+                            aria-label={`${book.regNo} 선택 해제`}
+                            onClick={() => selectCopy(book, false)}
+                            className="grid size-11 place-items-center rounded text-amber-900 hover:bg-amber-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-red-900">
+                            <X aria-hidden="true" className="h-4 w-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           ) : (
             <p className="text-base text-amber-800">선택한 도서가 없습니다.</p>
           )}
