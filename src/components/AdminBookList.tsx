@@ -12,6 +12,7 @@ export default function AdminBookList({
   return (
     <BookManagementList
       categoryCode={categoryCode}
+      toolbarActions={<BookExportButton />}
       renderHeader={({ activeTab, onTabChange, categories }) => (
         <>
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -33,7 +34,6 @@ export default function AdminBookList({
                   도서 등록
                 </Link>
               )}
-              <BookExportButton />
             </div>
           </div>
           {categoryCode && (
