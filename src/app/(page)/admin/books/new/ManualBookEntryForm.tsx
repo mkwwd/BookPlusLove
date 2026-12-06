@@ -91,6 +91,7 @@ export default function ManualBookEntryForm({
   const [manualPrice, setManualPrice] = useState('');
   const [manualPubDate, setManualPubDate] = useState('');
   const [manualVolume, setManualVolume] = useState('');
+  const [manualSeriesTitle, setManualSeriesTitle] = useState('');
   const [manualCoverUrl, setManualCoverUrl] = useState('');
   const [manualCoverFile, setManualCoverFile] = useState<File | null>(null);
   const [manualCoverPreview, setManualCoverPreview] = useState('');
@@ -227,6 +228,7 @@ export default function ManualBookEntryForm({
       price: manualPrice.trim() || undefined,
       pubDate: manualPubDate.trim() || undefined,
       volume: manualVolume.trim() || undefined,
+      seriesTitle: manualSeriesTitle.trim() || undefined,
       // 실제 업로드 전이라 blob 미리보기 URL을 임시로 들고 있다가,
       // 실제 등록 시점에 실제 URL로 교체한다.
       coverUrl: manualCoverPreview || manualCoverUrl.trim() || undefined,
@@ -251,6 +253,7 @@ export default function ManualBookEntryForm({
     setManualPrice('');
     setManualPubDate('');
     setManualVolume('');
+    setManualSeriesTitle('');
     setManualCoverUrl('');
     // blob 미리보기는 revoke하지 않는다 — 방금 만든 항목이 그 URL을
     // 계속 표시용으로 쓰고 있어서, 여기서 지우면 표에서 깨져 보인다.
@@ -457,6 +460,21 @@ export default function ManualBookEntryForm({
             value={manualVolume}
             onChange={(e) => setManualVolume(e.target.value)}
             placeholder="예: 2"
+            className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
+          />
+        </div>
+        <div>
+          <label
+            htmlFor="manual-series-title"
+            className="mb-1.5 block text-base font-medium text-amber-950">
+            시리즈명
+          </label>
+          <input
+            id="manual-series-title"
+            type="text"
+            value={manualSeriesTitle}
+            onChange={(e) => setManualSeriesTitle(e.target.value)}
+            placeholder="시리즈명을 입력해주세요"
             className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
           />
         </div>

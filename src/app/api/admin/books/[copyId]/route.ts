@@ -114,14 +114,24 @@ async function updateBook(
       page: typeof body?.page === 'string' ? body.page.trim() || null : null,
       price: typeof body?.price === 'string' ? body.price.trim() || null : null,
       pub_date: pubDate,
+      ...(typeof body?.description === 'string' && {
+        description: body.description.trim() || null,
+      }),
+      ...(typeof body?.volume === 'string' && {
+        volume: body.volume.trim() || null,
+      }),
+      ...(typeof body?.seriesTitle === 'string' && {
+        series_title: body.seriesTitle.trim() || null,
+      }),
       author_code:
         typeof body?.authorCode === 'string'
           ? body.authorCode.trim() || null
           : null,
       category_code:
         typeof body?.category === 'string' ? body.category || null : null,
-      is_recommended:
-        typeof body?.isRecommended === 'boolean' ? body.isRecommended : false,
+      ...(typeof body?.isRecommended === 'boolean' && {
+        is_recommended: body.isRecommended,
+      }),
       aladin_item_id:
         typeof body?.aladinItemId === 'number' ? body.aladinItemId : null,
     })

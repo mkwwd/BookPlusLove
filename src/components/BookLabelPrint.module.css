@@ -1,0 +1,156 @@
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(52rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  overflow: auto;
+  border: 1px solid #d9c8bd;
+  border-radius: 8px;
+  background: white;
+  color: #24201e;
+}
+
+.dialog::backdrop {
+  background: rgb(29 22 19 / 55%);
+}
+
+.preview {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  max-height: 52dvh;
+  overflow: auto;
+  padding: 12px;
+  background: #eeecea;
+  scrollbar-width: auto;
+}
+
+.sheet {
+  position: relative;
+  width: 210mm;
+  height: 297mm;
+  background: white;
+  color: black;
+  font:
+    400 10pt Arial,
+    'Malgun Gothic',
+    sans-serif;
+}
+
+.preview .sheet {
+  zoom: 0.62;
+  box-shadow: 0 1px 8px rgb(28 26 24 / 20%);
+}
+
+@media (max-width: 640px) {
+  .preview .sheet {
+    zoom: 0.34;
+  }
+}
+
+.grid {
+  position: absolute;
+  display: grid;
+}
+
+.label,
+.empty {
+  min-width: 0;
+  min-height: 0;
+}
+
+.preview .label,
+.preview .empty {
+  outline: 1px dashed #b2a29b;
+  outline-offset: -1px;
+}
+
+.label {
+  container-type: size;
+  overflow: hidden;
+  text-align: center;
+  line-height: 1;
+}
+
+.barcode {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-rows: 1fr 2.1fr 1fr;
+  align-items: center;
+  padding: 3cqh 4cqw;
+  font-size: min(5.8cqw, 14cqh, 3mm);
+  white-space: nowrap;
+}
+
+.bars {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.category {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-rows: 34% 36% 30%;
+  align-items: center;
+  padding: min(2cqh, 0.6mm) min(3cqw, 0.75mm);
+}
+
+.category strong {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  border-radius: 0.45mm 0.45mm 0 0;
+  font-size: min(21cqw, 22cqh, 7mm);
+  print-color-adjust: exact;
+}
+
+.codes {
+  display: grid;
+  gap: 1cqh;
+  padding-inline: 0.5mm;
+  font-size: min(12cqw, 13cqh, 3.65mm);
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.registration {
+  font-size: min(11cqw, 12cqh, 3.4mm);
+  font-weight: 700;
+}
+
+.printRoot {
+  display: none;
+}
+
+@media print {
+  :global(body):has(> .printRoot) {
+    display: block;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    background: white;
+  }
+
+  :global(body):has(> .printRoot) > :not(.printRoot) {
+    display: none !important;
+  }
+
+  .printRoot {
+    display: block;
+  }
+
+  .sheet {
+    /* Avoid fractional paper-size rounding creating a trailing blank page. */
+    height: 296.9mm;
+    break-inside: avoid;
+    break-after: page;
+  }
+
+  .sheet:last-child {
+    break-after: auto;
+  }
+}

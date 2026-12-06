@@ -580,18 +580,16 @@ for (const [pathname, parent] of [
   });
 }
 
-test('dashboard contains only the parent management entry points', () => {
+test('dashboard orders the parent management entry points', () => {
   const { QUICK_LINKS } = loadComponent(`${adminRoot}/page.tsx`, {
     extra: 'export { QUICK_LINKS };',
   });
-  assert.equal(
-    QUICK_LINKS.some((link) =>
-      ['/admin/parishes', '/admin/categories'].includes(link.href),
-    ),
-    false,
-  );
-  assert.ok(QUICK_LINKS.some((link) => link.href === '/admin/members'));
-  assert.ok(QUICK_LINKS.some((link) => link.href === '/admin/books'));
+  assert.deepEqual(Array.from(QUICK_LINKS, (link) => link.href), [
+    '/admin/members',
+    '/admin/books',
+    '/admin/loans',
+    '/admin/notices',
+  ]);
 });
 
 for (const tab of ['admin', 'regular']) {

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { BookShape } from '@/components/BookCard';
+import BookDetailEditor from '@/components/BookDetailEditor';
 import {
   categoryGroupLabel,
   type CategoryGroupRelation,
@@ -12,6 +13,7 @@ import {
   LIBRARY_NAME,
 } from '@/lib/bookCopy';
 import { formatKoreanPublicationDate } from '@/lib/publicationDate';
+import { requireAdmin } from '@/utils/supabase/admin';
 import { supabaseServer } from '@/utils/supabase/server';
 
 interface BookCategoryRow extends CategoryGroupRelation {
@@ -23,6 +25,8 @@ interface BookCopyRow {
   id: number;
   reg_no: string;
   status: string;
+  donor_name?: string | null;
+  donor_user_id?: number | null;
 }
 
 interface BookRow {
@@ -33,12 +37,15 @@ interface BookRow {
   publisher: string | null;
   cover_url: string | null;
   description: string | null;
+  volume: string | null;
+  series_title: string | null;
   page: string | null;
   price: string | null;
   pub_date: string | null;
   category_code: string | null;
   author_code: string | null;
   aladin_item_id: number | null;
+  is_recommended: boolean;
   book_categories: BookCategoryRow | BookCategoryRow[] | null;
   book_copies: BookCopyRow[] | null;
 }
@@ -51,23 +58,30 @@ interface BookDetail {
   publisher: string | null;
   coverUrl: string | null;
   description: string | null;
+  volume: string | null;
+  seriesTitle: string | null;
   page: string | null;
   price: string | null;
   pubDate: string | null;
   categoryCode: string | null;
   authorCode: string | null;
   categoryLabel: string | null;
+  categoryMain: string | null;
+  isRecommended: boolean;
   aladinItemId: number | null;
   copies: BookCopyRow[];
 }
 
-async function getBook(id: number): Promise<BookDetail | null> {
+async function getBook(
+  id: number,
+  isAdmin: boolean,
+): Promise<BookDetail | null> {
   const { data } = await supabaseServer
     .from('books')
     .select(
-      `id, isbn, title, author, publisher, cover_url, description, page, price, pub_date, category_code, author_code, aladin_item_id,
+      `id, isbn, title, author, publisher, cover_url, description, volume, series_title, page, price, pub_date, category_code, author_code, aladin_item_id, is_recommended,
       book_categories(label, main_code, book_category_groups(label)),
-      book_copies(id, reg_no, status)`,
+      book_copies(id, reg_no, status${isAdmin ? ', donor_name, donor_user_id' : ''})`,
     )
     .eq('id', id)
     .maybeSingle<BookRow>();
@@ -88,6 +102,8 @@ async function getBook(id: number): Promise<BookDetail | null> {
     publisher: data.publisher,
     coverUrl: data.cover_url,
     description: data.description,
+    volume: data.volume,
+    seriesTitle: data.series_title,
     page: data.page,
     price: data.price,
     pubDate: data.pub_date,
@@ -97,14 +113,18 @@ async function getBook(id: number): Promise<BookDetail | null> {
       ? `${categoryGroupLabel(category)} > ${category.label}`
       : null,
     aladinItemId: data.aladin_item_id,
+    categoryMain: category?.main_code ?? null,
+    isRecommended: data.is_recommended,
     copies: data.book_copies ?? [],
   };
 }
 
 export default async function BookDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ from?: string | string[]; q?: string | string[] }>;
 }) {
   const { id } = await params;
   const bookId = Number(id);
@@ -113,10 +133,22 @@ export default async function BookDetailPage({
     notFound();
   }
 
-  const book = await getBook(bookId);
+  const isAdmin = !(await requireAdmin()).error;
+  const book = await getBook(bookId, isAdmin);
   if (!book) {
     notFound();
   }
+
+  const { from, q } = await searchParams;
+  const searchQuery = from === 'search' && typeof q === 'string' ? q : '';
+  const returnHref =
+    from === 'home'
+      ? '/'
+      : searchQuery
+        ? `/books?${new URLSearchParams({ q: searchQuery })}`
+        : '/books';
+  const returnLabel =
+    from === 'home' ? '홈으로' : searchQuery ? '검색 결과로' : '도서 검색으로';
 
   const publicationDate = formatKoreanPublicationDate(book.pubDate);
   const callNumber = buildCallNumber(book.categoryCode, book.authorCode);
@@ -124,30 +156,52 @@ export default async function BookDetailPage({
   return (
     <div className="page-bg min-h-screen">
       <div className="mx-auto max-w-screen-2xl px-4 pt-6 pb-12 sm:px-8 sm:pt-8 sm:pb-16 lg:px-12">
-        <Link
-          href="/books"
-          className="mb-6 inline-block text-amber-900/70 hover:underline">
-          ← 도서 검색으로
-        </Link>
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+          <Link
+            href={returnHref}
+            className="inline-block text-amber-900/70 hover:underline">
+            ← {returnLabel}
+          </Link>
+          {isAdmin && (
+            <BookDetailEditor
+              books={book.copies.map((copy) => ({
+                copyId: copy.id,
+                bookId: book.id,
+                regNo: copy.reg_no,
+                status: copy.status,
+                donorName: copy.donor_name ?? null,
+                donorUserId: copy.donor_user_id ?? null,
+                isbn: book.isbn,
+                title: book.title,
+                author: book.author,
+                publisher: book.publisher,
+                coverUrl: book.coverUrl,
+                description: book.description,
+                volume: book.volume,
+                seriesTitle: book.seriesTitle,
+                page: book.page,
+                price: book.price,
+                pubDate: book.pubDate,
+                authorCode: book.authorCode,
+                isRecommended: book.isRecommended,
+                aladinItemId: book.aladinItemId,
+                categoryCode: book.categoryCode,
+                categoryMain: book.categoryMain,
+                categoryLabel: book.categoryLabel,
+              }))}
+            />
+          )}
+        </div>
 
         <div className="rounded-lg border border-amber-900/10 bg-white/70 p-6 shadow-sm sm:p-8">
           <div className="flex flex-col gap-8 sm:flex-row">
             <div className="mx-auto w-40 shrink-0 sm:mx-0 sm:w-56">
-              <BookShape>
-                {book.coverUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={book.coverUrl}
-                    alt={`${book.title} 표지`}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-amber-950 to-amber-900">
-                    <span className="font-serif text-5xl font-bold text-amber-100/40">
-                      ?
-                    </span>
-                  </div>
-                )}
+              <BookShape coverUrl={book.coverUrl} title={book.title}>
+                <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-amber-950 to-amber-900">
+                  <span className="font-serif text-5xl font-bold text-amber-100/40">
+                    ?
+                  </span>
+                </div>
               </BookShape>
             </div>
 

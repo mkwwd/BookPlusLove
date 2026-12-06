@@ -3,8 +3,17 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Search, SquarePen, Trash2, X } from 'lucide-react';
+import {
+  Check,
+  Printer,
+  Search,
+  SquarePen,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
 
+import BookLabelPrint from '@/components/BookLabelPrint';
 import IsbnCompareModal, {
   fetchIsbnLookup,
   type IsbnLookupResponse,
@@ -27,7 +36,9 @@ const LOOKUP_FIELDS: LookupFieldKey[] = [
   'page',
   'price',
   'pubDate',
+  'volume',
   'coverUrl',
+  'description',
 ];
 
 const STATUS_STYLE: Record<string, string> = {
@@ -39,16 +50,16 @@ const STATUS_STYLE: Record<string, string> = {
 
 const STATUS_OPTIONS = ['대여가능', '대여중', '분실', '폐기'];
 
-interface BookCategory {
+export interface BookCategory {
   code: string;
   label: string;
   main_code: string;
   main_label: string;
 }
 
-interface BookRow {
+export interface BookRow {
   copyId: number;
-  bookId: number;
+  bookId: number | null;
   regNo: string;
   status: string;
   donorName: string | null;
@@ -58,6 +69,9 @@ interface BookRow {
   author: string | null;
   publisher: string | null;
   coverUrl: string | null;
+  description: string | null;
+  volume: string | null;
+  seriesTitle: string | null;
   page: string | null;
   price: string | null;
   pubDate: string | null;
@@ -76,18 +90,35 @@ interface BookListResponse {
   pageSize: number;
 }
 
-function EditBookForm({
+async function updateRecommendation(values: {
+  bookId: number | null;
+  isRecommended: boolean;
+}) {
+  const response = await fetch('/api/admin/books/recommendation', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(values),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.error ?? '추천 상태를 변경하지 못했습니다.');
+  }
+}
+
+export function EditBookForm({
   book,
   categories,
   onSaved,
+  onRecommendationChanged,
   onDelete,
-  isDeleting,
+  isDeleting = false,
 }: {
   book: BookRow;
   categories: BookCategory[];
   onSaved: () => void;
-  onDelete: () => void;
-  isDeleting: boolean;
+  onRecommendationChanged?: () => void;
+  onDelete?: () => void;
+  isDeleting?: boolean;
 }) {
   const [title, setTitle] = useState(book.title);
   const [isbn, setIsbn] = useState(book.isbn ?? '');
@@ -100,6 +131,9 @@ function EditBookForm({
   const [page, setPage] = useState(book.page ?? '');
   const [price, setPrice] = useState(book.price ?? '');
   const [pubDate, setPubDate] = useState(formatPublicationDate(book.pubDate));
+  const [volume, setVolume] = useState(book.volume ?? '');
+  const [seriesTitle, setSeriesTitle] = useState(book.seriesTitle ?? '');
+  const [description, setDescription] = useState(book.description ?? '');
   const [authorCode, setAuthorCode] = useState(book.authorCode ?? '');
   const [categoryMain, setCategoryMain] = useState(book.categoryMain ?? '');
   const [category, setCategory] = useState(book.categoryCode ?? '');
@@ -107,6 +141,17 @@ function EditBookForm({
   const [regNo, setRegNo] = useState(book.regNo);
   const [status, setStatus] = useState(book.status);
   const [isRecommended, setIsRecommended] = useState(book.isRecommended);
+  const {
+    mutate: changeRecommendation,
+    isPending: isChangingRecommendation,
+    error: recommendationError,
+  } = useMutation({
+    mutationFn: updateRecommendation,
+    onSuccess: (_, { isRecommended }) => {
+      setIsRecommended(isRecommended);
+      onRecommendationChanged?.();
+    },
+  });
   const [formError, setFormError] = useState<string | null>(null);
 
   const [isbnLookupError, setIsbnLookupError] = useState<string | null>(null);
@@ -145,6 +190,8 @@ function EditBookForm({
     if (values.price !== undefined) setPrice(values.price);
     if (values.pubDate !== undefined)
       setPubDate(formatPublicationDate(values.pubDate));
+    if (values.volume !== undefined) setVolume(values.volume);
+    if (values.description !== undefined) setDescription(values.description);
     if (values.coverUrl !== undefined) {
       setCoverUrl(values.coverUrl);
       if (coverFile) {
@@ -190,6 +237,9 @@ function EditBookForm({
           page,
           price,
           pubDate,
+          volume,
+          seriesTitle,
+          description,
           authorCode,
           category,
           donorName,
@@ -197,7 +247,6 @@ function EditBookForm({
             donorName.trim() === book.donorName ? book.donorUserId : null,
           regNo,
           status,
-          isRecommended,
           aladinItemId: book.aladinItemId,
         }),
       });
@@ -383,16 +432,35 @@ function EditBookForm({
             ))}
           </select>
         </div>
-        <div className="flex items-center">
-          <label className="flex items-center gap-2 text-base font-medium text-amber-950">
-            <input
-              type="checkbox"
-              checked={isRecommended}
-              onChange={(e) => setIsRecommended(e.target.checked)}
-              className="h-4 w-4 rounded border-amber-900/30 text-red-900 focus:ring-2 focus:ring-amber-900/30"
-            />
+        <div>
+          <p className="mb-1.5 text-base font-medium text-amber-950">
             추천 도서
-          </label>
+          </p>
+          <button
+            type="button"
+            disabled={isChangingRecommendation || book.bookId === null}
+            onClick={() =>
+              changeRecommendation({
+                bookId: book.bookId,
+                isRecommended: !isRecommended,
+              })
+            }
+            className="inline-flex min-h-11 items-center gap-2 rounded border border-amber-900/30 bg-white px-4 py-2.5 text-base font-medium text-amber-950 transition hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-900 disabled:opacity-50">
+            <Star
+              aria-hidden="true"
+              className={`h-4 w-4 shrink-0 ${isRecommended ? 'fill-amber-300 text-amber-800' : ''}`}
+            />
+            {isChangingRecommendation
+              ? '반영 중...'
+              : isRecommended
+                ? '추천 해제'
+                : '추천 도서로 지정'}
+          </button>
+          {recommendationError && (
+            <p role="alert" className="mt-1.5 text-sm text-red-700">
+              {recommendationError.message}
+            </p>
+          )}
         </div>
         <div>
           <label className="mb-1.5 block text-base font-medium text-amber-950">
@@ -463,6 +531,36 @@ function EditBookForm({
             </select>
           </div>
         </div>
+        <label className="space-y-1.5 text-base font-medium text-amber-950">
+          <span className="block">권차</span>
+          <input
+            type="text"
+            name="volume"
+            value={volume}
+            onChange={(e) => setVolume(e.target.value)}
+            className="block w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base font-normal focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
+          />
+        </label>
+        <label className="space-y-1.5 text-base font-medium text-amber-950">
+          <span className="block">시리즈명</span>
+          <input
+            type="text"
+            name="seriesTitle"
+            value={seriesTitle}
+            onChange={(e) => setSeriesTitle(e.target.value)}
+            className="block w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base font-normal focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
+          />
+        </label>
+        <label className="space-y-1.5 text-base font-medium text-amber-950 sm:col-span-2">
+          <span className="block">줄거리</span>
+          <textarea
+            name="description"
+            rows={4}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className="block w-full resize-y rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base font-normal focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
+          />
+        </label>
         <div className="sm:col-span-2">
           <label className="mb-1.5 block text-base font-medium text-amber-950">
             표지 이미지
@@ -538,15 +636,17 @@ function EditBookForm({
         </p>
       )}
 
-      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <button
-          type="button"
-          disabled={isDeleting}
-          onClick={onDelete}
-          className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-red-800/30 py-3 text-base font-medium text-red-800 transition hover:bg-red-50 disabled:opacity-50 sm:w-auto sm:px-6">
-          <Trash2 className="h-4 w-4" />
-          {isDeleting ? '삭제 중...' : '도서 삭제'}
-        </button>
+      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
+        {onDelete && (
+          <button
+            type="button"
+            disabled={isDeleting}
+            onClick={onDelete}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-red-800/30 py-3 text-base font-medium text-red-800 transition hover:bg-red-50 disabled:opacity-50 sm:mr-auto sm:w-auto sm:px-6">
+            <Trash2 className="h-4 w-4" />
+            {isDeleting ? '삭제 중...' : '도서 삭제'}
+          </button>
+        )}
 
         <button
           type="button"
@@ -568,6 +668,8 @@ function EditBookForm({
             page,
             price,
             pubDate,
+            volume,
+            description,
             coverUrl: coverPreview || coverUrl,
           }}
           onApply={handleApplyLookup}
@@ -581,8 +683,10 @@ function EditBookForm({
 export default function BookManagementList({
   categoryCode = '',
   renderHeader,
+  toolbarActions,
 }: {
   categoryCode?: string;
+  toolbarActions?: ReactNode;
   renderHeader?: (controls: {
     activeTab: 'all' | 'recommended';
     onTabChange: (tab: 'all' | 'recommended') => void;
@@ -601,10 +705,25 @@ export default function BookManagementList({
   const [editingBook, setEditingBook] = useState<BookRow | null>(null);
   const [isSaveComplete, setIsSaveComplete] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [selectedCopies, setSelectedCopies] = useState(
+    new Map<number, BookRow>(),
+  );
+  const [labelStep, setLabelStep] = useState<'selection' | 'print' | null>(
+    null,
+  );
   const [sort, setSort] = useState<'latest' | 'reg_no' | 'category' | 'title'>(
     'latest',
   );
   const scrollRef = useHorizontalWheel();
+
+  const selectCopy = (book: BookRow, checked: boolean) => {
+    setSelectedCopies((previous) => {
+      const next = new Map(previous);
+      if (checked) next.set(book.copyId, book);
+      else next.delete(book.copyId);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (searchText.trim() === searchQuery) return;
@@ -665,42 +784,22 @@ export default function BookManagementList({
         `"${book.title}" (${book.regNo})을(를) 삭제할까요? 되돌릴 수 없습니다.`,
       )
     ) {
-      deleteBook(book.copyId, { onSuccess: onDeleted });
+      deleteBook(book.copyId, {
+        onSuccess: () => {
+          selectCopy(book, false);
+          onDeleted?.();
+        },
+      });
     }
   };
 
   const {
     mutate: unrecommendBook,
     isPending: isUnrecommending,
-    variables: unrecommendingCopyId,
+    variables: unrecommendingBook,
     error: unrecommendError,
   } = useMutation({
-    mutationFn: async (book: BookRow) => {
-      const res = await fetch(`/api/admin/books/${book.copyId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: book.title,
-          isbn: book.isbn ?? '',
-          author: book.author ?? '',
-          publisher: book.publisher ?? '',
-          coverUrl: book.coverUrl ?? '',
-          page: book.page ?? '',
-          price: book.price ?? '',
-          pubDate: book.pubDate ?? '',
-          authorCode: book.authorCode ?? '',
-          category: book.categoryCode ?? '',
-          donorName: book.donorName ?? '',
-          donorUserId: book.donorUserId,
-          regNo: book.regNo,
-          status: book.status,
-          isRecommended: false,
-          aladinItemId: book.aladinItemId,
-        }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? '해제에 실패했습니다.');
-    },
+    mutationFn: updateRecommendation,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-books'] });
     },
@@ -726,7 +825,10 @@ export default function BookManagementList({
     ? Math.max(1, Math.ceil(data.total / data.pageSize))
     : 1;
   const safePage = data?.page ?? currentPage;
-
+  const labelBooks = Array.from(
+    selectedCopies.values(),
+    (copy) => books.find((book) => book.copyId === copy.copyId) ?? copy,
+  );
   return (
     <div className="space-y-6">
       {deleteError && (
@@ -772,16 +874,10 @@ export default function BookManagementList({
         </p>
       )}
 
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        {activeTab === 'all' && books.length > 0 && (
-          <p className="text-sm text-amber-800">
-            → 표를 옆으로 스크롤하면 나머지 항목을 볼 수 있어요.
-            <br />→ 세로 스크롤바 위에서 휠을 돌리면 아래로 스크롤돼요.
-          </p>
-        )}
-        <div className="ml-auto flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
           {activeTab === 'all' && (
-            <div className="relative w-full sm:w-64">
+            <div className="relative w-64 min-w-0">
               <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-amber-950" />
               <input
                 type="text"
@@ -792,7 +888,7 @@ export default function BookManagementList({
                 maxLength={200}
                 aria-label="제목, 저자 또는 등록번호 검색"
                 placeholder="제목 / 저자 / 등록번호 검색"
-                className="w-full rounded border border-amber-900/30 bg-white/40 py-2.5 pr-4 pl-9 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/20 focus:outline-none"
+                className="w-full rounded border border-amber-900/30 bg-white/40 py-2.5 pr-2 pl-9 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/20 focus:outline-none"
               />
             </div>
           )}
@@ -803,14 +899,42 @@ export default function BookManagementList({
               setSort(e.target.value as typeof sort);
               setCurrentPage(1);
             }}
-            className="max-w-full rounded border border-amber-900/30 bg-white px-3 py-2.5 text-base text-amber-950 focus:ring-2 focus:ring-amber-900/20 focus:outline-none">
+            className="max-w-full shrink-0 rounded border border-amber-900/30 bg-white px-3 py-2.5 text-base text-amber-950 focus:ring-2 focus:ring-amber-900/20 focus:outline-none">
             <option value="latest">최신 등록순</option>
             <option value="reg_no">등록번호순</option>
             <option value="category">분류번호순</option>
             <option value="title">제목순</option>
           </select>
         </div>
+        {(toolbarActions || activeTab === 'all') && (
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+            {toolbarActions}
+            {activeTab === 'all' && (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                disabled={labelBooks.length === 0}
+                onClick={() => setLabelStep('selection')}
+                className="inline-flex min-h-11 items-center gap-2 rounded border border-amber-900/30 bg-white px-3 py-2.5 text-base font-medium text-amber-950 hover:bg-amber-50 disabled:opacity-50">
+                <Printer aria-hidden="true" className="h-4 w-4 shrink-0" />
+                라벨 인쇄
+                <span
+                  aria-live="polite"
+                  className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-red-900 px-1.5 text-xs font-semibold text-white tabular-nums">
+                  {labelBooks.length}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
+
+      {activeTab === 'all' && books.length > 0 && (
+        <p className="text-sm text-amber-800">
+          → 표를 옆으로 스크롤하면 나머지 항목을 볼 수 있어요.
+          <br />→ 세로 스크롤바 위에서 휠을 돌리면 아래로 스크롤돼요.
+        </p>
+      )}
 
       {activeTab === 'recommended' && (
         <div className="overflow-x-auto rounded-lg border border-amber-900/20 bg-white/40 shadow-sm backdrop-blur-sm">
@@ -876,10 +1000,16 @@ export default function BookManagementList({
                       <button
                         type="button"
                         disabled={
-                          isUnrecommending &&
-                          unrecommendingCopyId?.copyId === book.copyId
+                          book.bookId === null ||
+                          (isUnrecommending &&
+                            unrecommendingBook?.bookId === book.bookId)
                         }
-                        onClick={() => unrecommendBook(book)}
+                        onClick={() =>
+                          unrecommendBook({
+                            bookId: book.bookId,
+                            isRecommended: false,
+                          })
+                        }
                         className="rounded border border-amber-900/30 bg-white px-3 py-1.5 text-sm font-medium text-amber-950 transition hover:bg-amber-50 disabled:opacity-50">
                         해제
                       </button>
@@ -900,6 +1030,11 @@ export default function BookManagementList({
             <table className="w-full min-w-max text-left text-base whitespace-nowrap">
               <thead className="border-b border-amber-900/20 text-amber-800">
                 <tr>
+                  <th
+                    scope="col"
+                    className="sticky left-0 z-10 bg-white px-3 py-3 text-center font-medium shadow-sm">
+                    선택
+                  </th>
                   <th className="px-5 py-3 font-medium">표지</th>
                   <th className="px-5 py-3 font-medium">등록번호</th>
                   <th className="px-5 py-3 font-medium">제목</th>
@@ -922,7 +1057,7 @@ export default function BookManagementList({
                 {isLoading ? (
                   <tr>
                     <td
-                      colSpan={14}
+                      colSpan={15}
                       className="px-5 py-8 text-center text-amber-900/50">
                       불러오는 중...
                     </td>
@@ -930,7 +1065,7 @@ export default function BookManagementList({
                 ) : listError && !data ? (
                   <tr>
                     <td
-                      colSpan={14}
+                      colSpan={15}
                       className="px-5 py-8 text-center text-red-700">
                       목록을 불러오지 못했습니다.
                     </td>
@@ -938,7 +1073,7 @@ export default function BookManagementList({
                 ) : books.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={14}
+                      colSpan={15}
                       className="px-5 py-8 text-center text-amber-900/50">
                       {querySearch
                         ? '검색 결과가 없습니다.'
@@ -952,6 +1087,19 @@ export default function BookManagementList({
                 ) : (
                   books.map((book) => (
                     <tr key={book.copyId}>
+                      <td className="sticky left-0 z-10 bg-white px-1 shadow-sm">
+                        <label className="grid min-h-11 min-w-11 cursor-pointer place-items-center">
+                          <input
+                            type="checkbox"
+                            aria-label={`${book.regNo} 라벨 선택`}
+                            checked={selectedCopies.has(book.copyId)}
+                            onChange={(event) =>
+                              selectCopy(book, event.target.checked)
+                            }
+                            className="h-5 w-5 cursor-pointer accent-red-900"
+                          />
+                        </label>
+                      </td>
                       <td className="px-5 py-3">
                         {book.coverUrl ? (
                           <span
@@ -1060,6 +1208,84 @@ export default function BookManagementList({
           </button>
         </div>
       )}
+      {labelStep === 'selection' && (
+        <Modal
+          title="라벨 인쇄할 도서"
+          onClose={() => setLabelStep(null)}
+          footer={
+            <>
+              <button
+                type="button"
+                aria-label="라벨 선택 해제"
+                disabled={labelBooks.length === 0}
+                onClick={() => setSelectedCopies(new Map())}
+                className="min-h-11 rounded border border-amber-900/25 bg-white px-4 py-2 text-base text-amber-950 hover:bg-amber-50 disabled:opacity-50">
+                전체 해제
+              </button>
+              <button
+                type="button"
+                disabled={labelBooks.length === 0}
+                onClick={() => setLabelStep('print')}
+                className="inline-flex min-h-11 items-center gap-2 rounded bg-red-900 px-4 py-2 text-base font-medium text-white hover:bg-red-800 disabled:opacity-50">
+                <Printer aria-hidden="true" className="h-4 w-4 shrink-0" />
+                인쇄 미리보기
+              </button>
+            </>
+          }>
+          {labelBooks.length > 0 ? (
+            <div>
+              <p className="mb-3 text-sm font-medium text-amber-900">
+                {labelBooks.length.toLocaleString('ko-KR')}권 선택
+              </p>
+              <div className="overflow-hidden rounded-md border border-amber-900/20">
+                <table
+                  aria-label="선택한 도서"
+                  className="w-full table-fixed text-left">
+                  <thead className="border-b border-amber-900/15 bg-amber-50 text-sm text-amber-900">
+                    <tr>
+                      <th
+                        scope="col"
+                        className="w-24 px-2 py-2.5 sm:w-32 sm:px-4">
+                        등록번호
+                      </th>
+                      <th scope="col" className="px-2 py-2.5 sm:px-4">
+                        제목
+                      </th>
+                      <th scope="col" className="w-12">
+                        <span className="sr-only">선택 해제</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-amber-900/15">
+                    {labelBooks.map((book) => (
+                      <tr key={book.copyId} className="hover:bg-amber-50/50">
+                        <td className="px-2 py-2 font-mono text-sm wrap-anywhere text-amber-800 sm:px-4">
+                          {book.regNo}
+                        </td>
+                        <td className="px-2 py-2 text-base wrap-anywhere text-amber-950 sm:px-4">
+                          {book.title}
+                        </td>
+                        <td className="pr-1">
+                          <button
+                            type="button"
+                            title="선택 해제"
+                            aria-label={`${book.regNo} 선택 해제`}
+                            onClick={() => selectCopy(book, false)}
+                            className="grid size-11 place-items-center rounded text-amber-900 hover:bg-amber-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-red-900">
+                            <X aria-hidden="true" className="h-4 w-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            <p className="text-base text-amber-800">선택한 도서가 없습니다.</p>
+          )}
+        </Modal>
+      )}
       {isSaveComplete && (
         <div
           role="status"
@@ -1079,11 +1305,20 @@ export default function BookManagementList({
         </div>
       )}
 
+      {labelStep === 'print' && (
+        <BookLabelPrint
+          books={labelBooks}
+          onClose={() => setLabelStep('selection')}
+        />
+      )}
       {editingBook && (
         <Modal title="도서 정보 수정" onClose={() => setEditingBook(null)}>
           <EditBookForm
             book={editingBook}
             categories={categories}
+            onRecommendationChanged={() => {
+              void queryClient.invalidateQueries({ queryKey: ['admin-books'] });
+            }}
             onSaved={() => {
               setEditingBook(null);
               setIsSaveComplete(true);

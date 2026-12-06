@@ -46,6 +46,9 @@ interface BookRow {
   author: string | null;
   publisher: string | null;
   cover_url: string | null;
+  description: string | null;
+  volume: string | null;
+  series_title: string | null;
   page: string | null;
   price: string | null;
   pub_date: string | null;
@@ -101,7 +104,7 @@ export async function GET(request: Request) {
   const query = (head: boolean) => {
     let result = supabaseServer.from('book_copies').select(
       `id, reg_no, status, donor_name, donor_user_id,
-        books${recommended || categoryCode ? '!inner' : ''}(id, isbn, title, author, publisher, cover_url, page, price, pub_date, author_code, category_code, is_recommended, aladin_item_id,
+        books${recommended || categoryCode ? '!inner' : ''}(id, isbn, title, author, publisher, cover_url, description, volume, series_title, page, price, pub_date, author_code, category_code, is_recommended, aladin_item_id,
           book_categories(label, main_code, book_category_groups(label)))${search ? ', matched_books:books()' : ''}`,
       head ? { count: 'exact', head: true } : undefined,
     );
@@ -183,6 +186,9 @@ export async function GET(request: Request) {
       author: book?.author ?? null,
       publisher: book?.publisher ?? null,
       coverUrl: book?.cover_url ?? null,
+      description: book?.description ?? null,
+      volume: book?.volume ?? null,
+      seriesTitle: book?.series_title ?? null,
       page: book?.page ?? null,
       price: book?.price ?? null,
       pubDate: book?.pub_date ?? null,
