@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 
-import { KeyRound } from 'lucide-react';
+import { KeyRound, X } from 'lucide-react';
 
 import { isValidPassword } from '@/lib/validation';
 
@@ -12,17 +12,11 @@ const actionClass =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded border border-amber-900/25 bg-white px-3 text-sm font-medium text-amber-950 hover:bg-amber-50 disabled:opacity-60';
 
 export default function MemberPasswordForm() {
-  const toggle = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
-
-  function close() {
-    setOpen(false);
-    setError('');
-    toggle.current?.focus();
-  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,9 +46,8 @@ export default function MemberPasswordForm() {
         setError(body?.error ?? '비밀번호를 변경하지 못했습니다.');
         return;
       }
-      form.reset();
       setSaved(true);
-      close();
+      dialogRef.current?.close();
     } catch {
       setError('비밀번호를 변경하지 못했습니다. 다시 시도해주세요.');
     } finally {
@@ -73,30 +66,47 @@ export default function MemberPasswordForm() {
           계정 보안
         </h2>
         <button
-          ref={toggle}
           type="button"
           className={actionClass}
-          aria-expanded={open}
-          aria-controls={open ? 'member-password-form' : undefined}
-          aria-disabled={pending}
+          aria-haspopup="dialog"
+          aria-controls="member-password-dialog"
           onClick={() => {
-            if (pending) return;
-            if (open) close();
-            else {
-              setSaved(false);
-              setOpen(true);
-            }
+            setSaved(false);
+            dialogRef.current?.showModal();
           }}>
           <KeyRound aria-hidden="true" className="size-4" /> 비밀번호 변경
         </button>
       </div>
-      {open && (
-        <form
-          id="member-password-form"
-          onSubmit={submit}
-          className="mt-4 max-w-2xl">
-          <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1.5 text-sm text-amber-950 sm:col-span-2">
+      <dialog
+        ref={dialogRef}
+        id="member-password-dialog"
+        aria-labelledby="member-password-title"
+        className="fixed inset-0 m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-lg border border-amber-900/20 bg-white p-0 shadow-lg backdrop:bg-black/40"
+        onCancel={(event) => {
+          if (pending) event.preventDefault();
+        }}
+        onClose={() => {
+          formRef.current?.reset();
+          setError('');
+        }}>
+        <div className="flex items-center justify-between gap-2 border-b border-amber-900/10 px-5 py-3 sm:px-6">
+          <h3
+            id="member-password-title"
+            className="font-serif text-2xl text-amber-950">
+            비밀번호 변경
+          </h3>
+          <button
+            type="button"
+            aria-label="닫기"
+            disabled={pending}
+            onClick={() => dialogRef.current?.close()}
+            className="grid size-11 shrink-0 place-items-center rounded text-amber-900 hover:bg-amber-50 disabled:opacity-60">
+            <X aria-hidden="true" className="size-5" />
+          </button>
+        </div>
+        <form ref={formRef} onSubmit={submit} className="px-5 py-5 sm:px-6">
+          <fieldset disabled={pending} className="grid gap-3">
+            <label className="grid gap-1.5 text-sm text-amber-950">
               현재 비밀번호
               <input
                 type="password"
@@ -138,7 +148,7 @@ export default function MemberPasswordForm() {
               type="button"
               disabled={pending}
               className={actionClass}
-              onClick={close}>
+              onClick={() => dialogRef.current?.close()}>
               취소
             </button>
             <button
@@ -149,7 +159,7 @@ export default function MemberPasswordForm() {
             </button>
           </div>
         </form>
-      )}
+      </dialog>
       {saved && (
         <p role="status" className="mt-3 text-sm text-emerald-800">
           비밀번호를 변경했어요.
