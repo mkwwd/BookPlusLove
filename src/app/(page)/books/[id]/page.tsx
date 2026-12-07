@@ -147,9 +147,11 @@ export default async function BookDetailPage({
       ? '/mypage?view=history'
       : from === 'mypage-favorites'
         ? '/mypage?view=favorites'
-        : from === 'mypage'
-          ? '/mypage'
-          : null;
+        : from === 'mypage-donations'
+          ? '/mypage?view=donations'
+          : from === 'mypage'
+            ? '/mypage'
+            : null;
   const returnHref =
     mypageHref ??
     (from === 'home'

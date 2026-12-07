@@ -19,6 +19,7 @@ import {
   loanDay,
   loanStatus,
   type MemberBook,
+  type MemberDonation,
   type MemberLoan,
   type MemberProfile,
   type ParishOption,
@@ -30,6 +31,7 @@ const tabs = [
   ['active', '대출 중'],
   ['history', '반납 내역'],
   ['favorites', '관심 도서'],
+  ['donations', '기증 도서'],
   ['profile', '내 정보'],
 ] as const;
 
@@ -375,11 +377,65 @@ function Profile({
   );
 }
 
+function Donations({ donations }: { donations: MemberDonation[] | null }) {
+  return (
+    <section aria-labelledby="member-donations-heading">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2
+          id="member-donations-heading"
+          className="font-serif text-2xl text-amber-950">
+          기증한 도서
+        </h2>
+        {!!donations?.length && (
+          <span className="text-sm text-amber-800">
+            {donations.length.toLocaleString('ko-KR')}권
+          </span>
+        )}
+      </div>
+      {!donations ? (
+        <SectionMessage>기증 도서를 불러오지 못했어요.</SectionMessage>
+      ) : !donations.length ? (
+        <SectionMessage>계정에 연결된 기증 도서가 없어요.</SectionMessage>
+      ) : (
+        <ul className={rowsClass}>
+          {donations.map(({ copyId, regNo, book }) => (
+            <li
+              key={copyId}
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-3 sm:px-4">
+              <div className="min-w-0 flex-1 basis-32">
+                {book ? (
+                  <Link
+                    href={`/books/${book.id}?from=mypage-donations`}
+                    className="font-semibold wrap-anywhere break-keep text-amber-950 hover:underline">
+                    {book.title}
+                  </Link>
+                ) : (
+                  <p className="font-semibold text-amber-950">도서 정보 없음</p>
+                )}
+                {book?.author && (
+                  <p className="mt-1 text-sm wrap-anywhere text-amber-800">
+                    {book.author}
+                  </p>
+                )}
+              </div>
+              <span className="text-sm text-amber-800 tabular-nums">
+                <span className="sr-only">등록번호 </span>
+                {regNo}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export default function MemberPage({
   profile,
   active,
   history,
   favorites,
+  donations,
   parishes,
   today,
   initialTab,
@@ -388,6 +444,7 @@ export default function MemberPage({
   active: MemberLoan[] | null;
   history: ReturnedBook[] | null;
   favorites: MemberBook[] | null;
+  donations: MemberDonation[] | null;
   parishes: ParishOption[] | null;
   today: string;
   initialTab: Tab;
@@ -406,7 +463,7 @@ export default function MemberPage({
         <div
           role="group"
           aria-label="마이페이지 보기"
-          className="mt-6 grid grid-cols-4 border-b border-amber-900/15 sm:flex sm:gap-3">
+          className="mt-6 grid grid-cols-5 border-b border-amber-900/15 sm:flex sm:gap-3">
           {tabs.map(([value, title]) => (
             <button
               key={value}
@@ -414,8 +471,8 @@ export default function MemberPage({
               aria-pressed={tab === value}
               aria-controls={`member-panel-${value}`}
               onClick={() => setTab(value)}
-              className="flex min-h-12 min-w-0 items-center justify-center gap-1 border-b-2 border-transparent px-1 text-center text-sm break-keep text-amber-800 hover:bg-amber-50 aria-pressed:border-red-900 aria-pressed:font-semibold aria-pressed:text-red-900 sm:px-3 sm:text-base">
-              {title}
+              className="flex min-h-12 min-w-0 flex-wrap items-center justify-center gap-x-1 border-b-2 border-transparent px-0.5 py-1 text-center text-xs break-keep text-amber-800 hover:bg-amber-50 aria-pressed:border-red-900 aria-pressed:font-semibold aria-pressed:text-red-900 sm:px-3 sm:text-base">
+              <span>{title}</span>
               {value === 'active' && !!active?.length && (
                 <span className="rounded-full bg-red-50 px-1 text-xs text-red-900 sm:px-1.5">
                   {active.length}
@@ -437,6 +494,9 @@ export default function MemberPage({
           </div>
           <div id="member-panel-favorites" hidden={tab !== 'favorites'}>
             <FavoriteBooks books={favorites} />
+          </div>
+          <div id="member-panel-donations" hidden={tab !== 'donations'}>
+            <Donations donations={donations} />
           </div>
           <div id="member-panel-profile" hidden={tab !== 'profile'}>
             <Profile initial={profile} parishes={parishes} />

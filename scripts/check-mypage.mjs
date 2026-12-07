@@ -222,3 +222,53 @@ test('loans and favorites are loaded using only the member filter', async () => 
     ['book_favorites', 'user_id', 10],
   ]);
 });
+
+test('donations filter by the member ID and retain each donated copy', async () => {
+  const book = { id: 7, title: 'Book', author: 'Author' };
+  const rows = [
+    { id: 9, reg_no: 'MB000009', books: book },
+    { id: 8, reg_no: 'MB000008', books: [book] },
+  ];
+  const filters = [];
+  const query = {
+    select(fields) {
+      assert.equal(fields, 'id, reg_no, books(id, title, author)');
+      return this;
+    },
+    eq(...filter) {
+      filters.push(filter);
+      return this;
+    },
+    order() {
+      return this;
+    },
+    range() {
+      return this;
+    },
+    async returns() {
+      return { data: rows, error: null };
+    },
+  };
+  const { memberDonations } = load('src/utils/supabase/mypage.ts', {
+    '@/lib/email': {},
+    '@/utils/supabase/session': {},
+    '@/utils/supabase/server': {
+      supabaseServer: {
+        from(table) {
+          assert.equal(table, 'book_copies');
+          return query;
+        },
+      },
+    },
+  });
+  const donations = await memberDonations(0);
+  assert.deepEqual(filters, [['donor_user_id', 0]]);
+  assert.deepEqual(
+    Array.from(donations, (row) => row.regNo),
+    ['MB000009', 'MB000008'],
+  );
+  assert.deepEqual(
+    Array.from(donations, (row) => row.book.id),
+    [7, 7],
+  );
+});

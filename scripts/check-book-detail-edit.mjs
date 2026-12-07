@@ -133,7 +133,7 @@ test('detail editing is admin-only and preserves the selected copy and existing 
   }
 });
 
-test('detail return link follows home or the original search, including after reload', async () => {
+test('detail return link follows its source, including after reload', async () => {
   const query = {
     select() {
       return this;
@@ -152,6 +152,7 @@ test('detail return link follows home or the original search, including after re
   });
   for (const [params, href, label] of [
     [{ from: 'home' }, '/', '홈으로'],
+    [{ from: 'mypage-donations' }, '/mypage?view=donations', '마이페이지로'],
     [
       { from: 'search', q: '성경 & 사랑' },
       `/books?${new URLSearchParams({ q: '성경 & 사랑' })}`,

@@ -1,6 +1,7 @@
 import { isSyntheticEmail } from '@/lib/email';
 import {
   type MemberBook,
+  type MemberDonation,
   type MemberLoan,
   type MemberProfile,
   type ParishOption,
@@ -122,6 +123,31 @@ export async function memberFavorites(memberId: number): Promise<MemberBook[]> {
     const book = related(books);
     return book ? [toBook(book)] : [];
   });
+}
+
+export async function memberDonations(
+  memberId: number,
+): Promise<MemberDonation[]> {
+  const rows = await readAll((from, to) =>
+    supabaseServer
+      .from('book_copies')
+      .select('id, reg_no, books(id, title, author)')
+      .eq('donor_user_id', memberId)
+      .order('id', { ascending: false })
+      .range(from, to)
+      .returns<
+        {
+          id: number;
+          reg_no: string;
+          books: Relation<NonNullable<MemberDonation['book']>>;
+        }[]
+      >(),
+  );
+  return rows.map(({ id, reg_no, books }) => ({
+    copyId: id,
+    regNo: reg_no,
+    book: related(books),
+  }));
 }
 
 export async function memberParishes(
