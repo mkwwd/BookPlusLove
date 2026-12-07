@@ -1,0 +1,224 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import test from 'node:test';
+import vm from 'node:vm';
+import ts from 'typescript';
+
+function load(path, dependencies = {}) {
+  const exports = {};
+  vm.runInNewContext(
+    ts.transpileModule(fs.readFileSync(path, 'utf8'), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText,
+    {
+      exports,
+      Response,
+      require: (name) => {
+        assert.ok(name in dependencies, name);
+        return dependencies[name];
+      },
+    },
+  );
+  return exports;
+}
+
+test('history uses book IDs, retains each loan, and sorts by return date', () => {
+  const { organizeLoans } = load('src/lib/mypage.ts');
+  const book = { id: 0, title: 'Book', author: null, coverUrl: null };
+  const rows = [
+    { id: 1, book, regNo: 'MB000001', returnedAt: '2026-11-10' },
+    { id: 2, book, regNo: 'MB000002', returnedAt: '2026-12-07' },
+    { id: 3, book: { ...book, id: 2 }, returnedAt: '2026-12-01' },
+    { id: 4, book: null, returnedAt: '2026-12-02' },
+    { id: 5, book: null, returnedAt: '2026-11-29' },
+    { id: 6, book, returnedAt: null, dueAt: '2026-12-10' },
+    { id: 7, book, returnedAt: null, dueAt: '2026-12-08' },
+  ];
+  const { active, history } = organizeLoans(rows);
+  assert.deepEqual(
+    Array.from(active, (loan) => loan.id),
+    [7, 6],
+  );
+  assert.deepEqual(
+    Array.from(history, (item) => item.key),
+    ['book-0', 'loan-4', 'book-2', 'loan-5'],
+  );
+  assert.deepEqual(
+    Array.from(history[0].records, (loan) => loan.id),
+    [2, 1],
+  );
+});
+
+test('loan dates use the Korean calendar day without moving a date-only value', () => {
+  const { loanDay, loanStatus } = load('src/lib/mypage.ts');
+  assert.equal(loanDay('2026-12-07T15:10:00Z'), '2026-12-08');
+  assert.equal(loanDay('2026-12-08'), '2026-12-08');
+  assert.equal(loanStatus('2026-12-08', '2026-12-08'), '오늘 반납');
+  assert.equal(loanStatus('2026-12-07', '2026-12-08'), '연체');
+  assert.equal(loanStatus('2026-12-10', '2026-12-08'), '반납 임박');
+  assert.equal(loanStatus('2026-12-12', '2026-12-08'), '대출 중');
+});
+
+test('favorites reject unauthenticated requests and ignore caller-supplied user IDs', async () => {
+  let member = null;
+  const calls = [];
+  const query = {
+    upsert(values, options) {
+      calls.push(['upsert', values, options]);
+      return Promise.resolve({ error: null });
+    },
+    delete() {
+      calls.push(['delete']);
+      return this;
+    },
+    eq(key, value) {
+      calls.push([key, value]);
+      return this;
+    },
+  };
+  const { PUT } = load('src/app/api/mypage/favorites/route.ts', {
+    '@/utils/supabase/mypage': { currentMember: async () => member },
+    '@/utils/supabase/server': {
+      supabaseServer: {
+        from(table) {
+          assert.equal(table, 'book_favorites');
+          return query;
+        },
+      },
+    },
+  });
+  const request = (saved, bookId = 0, contentType = 'application/json') => ({
+    headers: new Headers({ 'content-type': contentType }),
+    json: async () => ({ saved, bookId, userId: 999 }),
+  });
+  assert.equal((await PUT(request(true))).status, 401);
+  assert.equal(calls.length, 0);
+  member = { id: 10 };
+  assert.equal((await PUT(request(true, '0'))).status, 400);
+  assert.equal((await PUT(request(true, 0, 'text/plain'))).status, 415);
+  assert.equal((await PUT(request(true))).status, 200);
+  assert.equal(calls[0][1].user_id, 10);
+  assert.equal(calls[0][1].book_id, 0);
+  assert.equal((await PUT(request(false))).status, 200);
+  assert.deepEqual(calls.slice(1), [
+    ['delete'],
+    ['user_id', 10],
+    ['book_id', 0],
+  ]);
+});
+
+test('profile changes only update the authenticated member and validate a new parish', async () => {
+  let member = null;
+  let parish = null;
+  const filters = [];
+  const updates = [];
+  const query = {
+    select() {
+      return this;
+    },
+    eq(key, value) {
+      filters.push([key, value]);
+      return this;
+    },
+    async maybeSingle() {
+      return { data: parish, error: null };
+    },
+    update(values) {
+      updates.push(values);
+      return this;
+    },
+    async single() {
+      return { error: null };
+    },
+  };
+  const { PATCH } = load('src/app/api/mypage/profile/route.ts', {
+    '@/lib/validation': load('src/lib/validation.ts'),
+    '@/utils/supabase/mypage': { currentMember: async () => member },
+    '@/utils/supabase/server': { supabaseServer: { from: () => query } },
+  });
+  const request = (parishId, phone = '01012345678') => ({
+    headers: new Headers({ 'content-type': 'application/json' }),
+    json: async () => ({
+      phone,
+      parishId,
+      id: 999,
+      email: 'wrong@example.com',
+      role: 'ADMIN',
+    }),
+  });
+  assert.equal((await PATCH(request(3))).status, 401);
+  member = { id: 10, email: 'member@example.com', parish_id: 2 };
+  assert.equal((await PATCH(request(3, 'invalid'))).status, 400);
+  assert.equal((await PATCH(request(3))).status, 400);
+  assert.equal(updates.length, 0);
+  parish = { id: 3 };
+  const saved = await PATCH(request(3));
+  assert.equal(saved.status, 200);
+  assert.deepEqual(await saved.json(), { phone: '010-1234-5678', parishId: 3 });
+  assert.deepEqual(Object.keys(updates[0]).sort(), ['parish_id', 'phone']);
+  assert.deepEqual(filters.slice(-4), [
+    ['id', 3],
+    ['is_verified', true],
+    ['id', 10],
+    ['email', 'member@example.com'],
+  ]);
+});
+
+test('loans and favorites are loaded using only the member filter', async () => {
+  const calls = [];
+  const sample = { id: 4, title: 'Book', author: null, cover_url: null };
+  const { memberLoans, memberFavorites } = load(
+    'src/utils/supabase/mypage.ts',
+    {
+      '@/lib/email': { isSyntheticEmail: () => false },
+      '@/utils/supabase/session': {},
+      '@/utils/supabase/server': {
+        supabaseServer: {
+          from(table) {
+            return {
+              select() {
+                return this;
+              },
+              eq(key, value) {
+                calls.push([table, key, value]);
+                return this;
+              },
+              order() {
+                return this;
+              },
+              range() {
+                return this;
+              },
+              async returns() {
+                return {
+                  data:
+                    table === 'loans'
+                      ? [
+                          {
+                            id: 0,
+                            book_copies: { reg_no: 'MB001000', books: sample },
+                            loaned_at: '2026-11-12',
+                            due_at: null,
+                            returned_at: null,
+                          },
+                        ]
+                      : [{ books: [sample] }],
+                  error: null,
+                };
+              },
+            };
+          },
+        },
+      },
+    },
+  );
+  assert.equal((await memberLoans(10))[0].book.id, 4);
+  assert.equal((await memberFavorites(10))[0].id, 4);
+  assert.deepEqual(calls, [
+    ['loans', 'user_id', 10],
+    ['book_favorites', 'user_id', 10],
+  ]);
+});
