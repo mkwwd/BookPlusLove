@@ -4,6 +4,98 @@ import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 
+test('email change verifies the session owner and requires synchronization before changing Auth', async () => {
+  let user = null;
+  let verified = null;
+  let status = 'not_ready';
+  let authUpdateError = null;
+  const calls = [];
+  const { PATCH } = load('src/app/api/mypage/email/route.ts', {
+    '@/lib/email': {
+      isSyntheticEmail: (email) => email.endsWith('@no-email.gcleibook.kr'),
+    },
+    '@/lib/validation': load('src/lib/validation.ts'),
+    '@/utils/supabase/route': {
+      createRouteClient: async () => ({
+        auth: {
+          getUser: async () => ({ data: { user }, error: null }),
+          signInWithPassword: async (credentials) => {
+            calls.push(['reauth', credentials.email]);
+            return { data: { user: verified }, error: null };
+          },
+          refreshSession: async () => {
+            calls.push(['refresh']);
+            return { error: null };
+          },
+        },
+      }),
+    },
+    '@/utils/supabase/server': {
+      supabaseServer: {
+        rpc: async (name, args) => {
+          assert.equal(name, 'member_email_change_status');
+          calls.push(['preflight', args.p_current_email, args.p_next_email]);
+          return { data: status, error: null };
+        },
+        auth: {
+          admin: {
+            updateUserById: async (id, attrs) => {
+              calls.push(['update', id, attrs.email, attrs.email_confirm]);
+              return { error: authUpdateError };
+            },
+          },
+        },
+      },
+    },
+  });
+  const request = (
+    email = ' New@Example.com ',
+    contentType = 'application/json',
+  ) => ({
+    headers: new Headers({ 'content-type': contentType }),
+    json: async () => ({
+      email,
+      currentPassword: 'example-password!',
+      userId: 'someone-else',
+    }),
+  });
+  assert.equal((await PATCH(request())).status, 401);
+  user = { id: 'member-1', email: 'member@example.com' };
+  assert.equal((await PATCH(request('not-an-email'))).status, 400);
+  assert.equal(
+    (await PATCH(request('person@no-email.gcleibook.kr'))).status,
+    400,
+  );
+  assert.equal(
+    (await PATCH(request('new@example.com', 'text/plain'))).status,
+    415,
+  );
+  assert.equal((await PATCH(request())).status, 403);
+  verified = { id: 'member-2', email: user.email };
+  assert.equal((await PATCH(request())).status, 403);
+  verified = user;
+  assert.equal((await PATCH(request())).status, 503);
+  status = 'email_in_use';
+  assert.equal((await PATCH(request())).status, 409);
+  assert.ok(calls.every(([name]) => name !== 'update'));
+  status = 'ready';
+  authUpdateError = { code: 'email_exists' };
+  assert.equal((await PATCH(request())).status, 409);
+  authUpdateError = null;
+  const changed = await PATCH(request());
+  assert.equal(changed.status, 200);
+  assert.deepEqual(await changed.json(), {
+    email: 'new@example.com',
+    needsLogin: false,
+  });
+  assert.deepEqual(calls.slice(-4), [
+    ['reauth', 'member@example.com'],
+    ['preflight', 'member@example.com', 'new@example.com'],
+    ['update', 'member-1', 'new@example.com', true],
+    ['refresh'],
+  ]);
+});
+
 test('password changes only follow verification of the current session owner', async () => {
   let user = null;
   let verified = null;

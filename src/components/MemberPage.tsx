@@ -15,6 +15,7 @@ import Link from 'next/link';
 
 import { setFavorite } from '@/components/FavoriteBookButton';
 import MemberBookshelf from '@/components/MemberBookshelf';
+import MemberEmailForm from '@/components/MemberEmailForm';
 import MemberPasswordForm from '@/components/MemberPasswordForm';
 import {
   loanDay,
@@ -295,7 +296,18 @@ function Profile({
             key={label}
             className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2 px-3 py-2.5 sm:px-4">
             <dt className="text-sm text-amber-800">{label}</dt>
-            <dd className="wrap-anywhere text-amber-950">{value}</dd>
+            <dd className="wrap-anywhere text-amber-950">
+              {label === '이메일' ? (
+                <MemberEmailForm
+                  email={profile.email}
+                  onChanged={(email) =>
+                    setProfile((previous) => ({ ...previous, email }))
+                  }
+                />
+              ) : (
+                value
+              )}
+            </dd>
           </div>
         ))}
       </dl>
