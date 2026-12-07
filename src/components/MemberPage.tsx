@@ -15,6 +15,7 @@ import Link from 'next/link';
 
 import { setFavorite } from '@/components/FavoriteBookButton';
 import MemberBookshelf from '@/components/MemberBookshelf';
+import MemberPasswordForm from '@/components/MemberPasswordForm';
 import {
   loanDay,
   loanStatus,
@@ -500,6 +501,7 @@ export default function MemberPage({
           </div>
           <div id="member-panel-profile" hidden={tab !== 'profile'}>
             <Profile initial={profile} parishes={parishes} />
+            <MemberPasswordForm />
           </div>
         </div>
       </div>

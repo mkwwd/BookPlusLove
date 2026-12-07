@@ -4,6 +4,65 @@ import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 
+test('password changes only follow verification of the current session owner', async () => {
+  let user = null;
+  let verified = null;
+  let authError = null;
+  const checks = [];
+  const updates = [];
+  const { PATCH } = load('src/app/api/mypage/password/route.ts', {
+    '@/lib/validation': load('src/lib/validation.ts'),
+    '@/utils/supabase/route': {
+      createRouteClient: async () => ({
+        auth: {
+          getUser: async () => ({ data: { user }, error: null }),
+          signInWithPassword: async (credentials) => {
+            checks.push(credentials);
+            return { data: { user: verified }, error: authError };
+          },
+          updateUser: async (change) => {
+            updates.push(change);
+            return { error: null };
+          },
+        },
+      }),
+    },
+  });
+  const request = (
+    currentPassword = 'currentPassword!',
+    password = 'nextPassword!',
+  ) => ({
+    headers: new Headers({ 'content-type': 'application/json' }),
+    json: async () => ({
+      currentPassword,
+      password,
+      email: 'different@example.com',
+    }),
+  });
+  assert.equal((await PATCH(request())).status, 401);
+  assert.equal(checks.length, 0);
+  user = { id: 'member-1', email: 'member@example.com' };
+  assert.equal(
+    (await PATCH(request('currentPassword!', 'tooShort'))).status,
+    400,
+  );
+  assert.equal(checks.length, 0);
+  authError = { status: 400 };
+  assert.equal((await PATCH(request())).status, 403);
+  authError = { status: 429 };
+  assert.equal((await PATCH(request())).status, 429);
+  authError = null;
+  verified = { id: 'member-2' };
+  assert.equal((await PATCH(request())).status, 403);
+  assert.equal(updates.length, 0);
+  verified = user;
+  assert.equal((await PATCH(request())).status, 200);
+  assert.equal(checks.at(-1).email, user.email);
+  assert.equal(checks.at(-1).password, 'currentPassword!');
+  assert.equal(updates[0].password, 'nextPassword!');
+  assert.equal(updates[0].current_password, 'currentPassword!');
+});
+
 function load(path, dependencies = {}) {
   const exports = {};
   vm.runInNewContext(
@@ -16,6 +75,7 @@ function load(path, dependencies = {}) {
     {
       exports,
       Response,
+      TextEncoder,
       require: (name) => {
         assert.ok(name in dependencies, name);
         return dependencies[name];
