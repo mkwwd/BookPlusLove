@@ -1,4 +1,4 @@
-import { buildSyntheticEmail } from '@/lib/email';
+import { buildSyntheticEmail, isSyntheticEmail } from '@/lib/email';
 import { EMAIL_REGEX, isValidPassword, PHONE_REGEX } from '@/lib/validation';
 import { requireAdmin } from '@/utils/supabase/admin';
 import { supabaseServer } from '@/utils/supabase/server';
@@ -127,7 +127,11 @@ export async function PATCH(
   let nextEmail = existing.email;
   if (typeof body?.email === 'string') {
     const trimmed = body.email.trim().toLowerCase();
-    nextEmail = trimmed || buildSyntheticEmail(existing.user_id);
+    nextEmail =
+      trimmed ||
+      (isSyntheticEmail(existing.email)
+        ? existing.email
+        : buildSyntheticEmail(existing.user_id));
     if (trimmed && !EMAIL_REGEX.test(trimmed)) {
       return Response.json(
         { error: '이메일이 올바르지 않습니다.' },

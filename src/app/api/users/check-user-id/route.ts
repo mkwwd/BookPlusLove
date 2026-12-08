@@ -1,20 +1,20 @@
+import { newUserIdError, userIdMatchPattern } from '@/lib/userId';
 import { supabaseServer } from '@/utils/supabase/server';
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const userId = searchParams.get('userId') ?? '';
+  const userId = searchParams.get('userId')?.trim() ?? '';
 
-  if (!userId || userId.length < 4 || userId.length > 12) {
-    return Response.json(
-      { error: '아이디는 4~12자로 입력해주세요.' },
-      { status: 400 },
-    );
+  const validationError = newUserIdError(userId);
+  if (validationError) {
+    return Response.json({ error: validationError }, { status: 400 });
   }
 
   const { data, error } = await supabaseServer
     .from('users')
     .select('id')
-    .eq('user_id', userId)
+    .filter('user_id', 'imatch', userIdMatchPattern(userId))
+    .limit(1)
     .maybeSingle();
 
   if (error) {

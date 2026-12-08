@@ -1,5 +1,6 @@
 import { Resend } from 'resend';
 
+import { userIdMatchPattern } from '@/lib/userId';
 import { supabaseServer } from '@/utils/supabase/server';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -24,7 +25,7 @@ export async function POST(request: Request) {
   const { data, error } = await supabaseServer
     .from('users')
     .select('id')
-    .eq('user_id', userId)
+    .filter('user_id', 'imatch', userIdMatchPattern(userId))
     .eq('name', name)
     .eq('email', email)
     .maybeSingle();
