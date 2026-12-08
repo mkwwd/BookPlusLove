@@ -408,7 +408,7 @@ function Donations({ donations }: { donations: MemberDonation[] | null }) {
       {!donations ? (
         <SectionMessage>기증 도서를 불러오지 못했어요.</SectionMessage>
       ) : !donations.length ? (
-        <SectionMessage>계정에 연결된 기증 도서가 없어요.</SectionMessage>
+        <SectionMessage>아직 기증한 도서가 없어요.</SectionMessage>
       ) : (
         <ul className={rowsClass}>
           {donations.map(({ copyId, regNo, book }) => (
