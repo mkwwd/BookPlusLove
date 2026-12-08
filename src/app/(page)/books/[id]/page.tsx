@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 
 import { BookShape } from '@/components/BookCard';
 import BookDetailEditor from '@/components/BookDetailEditor';
+import BookFavorite from '@/components/BookFavorite';
 import {
   categoryGroupLabel,
   type CategoryGroupRelation,
@@ -141,14 +142,30 @@ export default async function BookDetailPage({
 
   const { from, q } = await searchParams;
   const searchQuery = from === 'search' && typeof q === 'string' ? q : '';
+  const mypageHref =
+    from === 'mypage-history'
+      ? '/mypage?view=history'
+      : from === 'mypage-favorites'
+        ? '/mypage?view=favorites'
+        : from === 'mypage-donations'
+          ? '/mypage?view=donations'
+          : from === 'mypage'
+            ? '/mypage'
+            : null;
   const returnHref =
-    from === 'home'
+    mypageHref ??
+    (from === 'home'
       ? '/'
       : searchQuery
         ? `/books?${new URLSearchParams({ q: searchQuery })}`
-        : '/books';
-  const returnLabel =
-    from === 'home' ? '홈으로' : searchQuery ? '검색 결과로' : '도서 검색으로';
+        : '/books');
+  const returnLabel = mypageHref
+    ? '마이페이지로'
+    : from === 'home'
+      ? '홈으로'
+      : searchQuery
+        ? '검색 결과로'
+        : '도서 검색으로';
 
   const publicationDate = formatKoreanPublicationDate(book.pubDate);
   const callNumber = buildCallNumber(book.categoryCode, book.authorCode);
@@ -162,35 +179,38 @@ export default async function BookDetailPage({
             className="inline-block text-amber-900/70 hover:underline">
             ← {returnLabel}
           </Link>
-          {isAdmin && (
-            <BookDetailEditor
-              books={book.copies.map((copy) => ({
-                copyId: copy.id,
-                bookId: book.id,
-                regNo: copy.reg_no,
-                status: copy.status,
-                donorName: copy.donor_name ?? null,
-                donorUserId: copy.donor_user_id ?? null,
-                isbn: book.isbn,
-                title: book.title,
-                author: book.author,
-                publisher: book.publisher,
-                coverUrl: book.coverUrl,
-                description: book.description,
-                volume: book.volume,
-                seriesTitle: book.seriesTitle,
-                page: book.page,
-                price: book.price,
-                pubDate: book.pubDate,
-                authorCode: book.authorCode,
-                isRecommended: book.isRecommended,
-                aladinItemId: book.aladinItemId,
-                categoryCode: book.categoryCode,
-                categoryMain: book.categoryMain,
-                categoryLabel: book.categoryLabel,
-              }))}
-            />
-          )}
+          <div className="flex flex-wrap items-start justify-end gap-2">
+            <BookFavorite bookId={book.id} />
+            {isAdmin && (
+              <BookDetailEditor
+                books={book.copies.map((copy) => ({
+                  copyId: copy.id,
+                  bookId: book.id,
+                  regNo: copy.reg_no,
+                  status: copy.status,
+                  donorName: copy.donor_name ?? null,
+                  donorUserId: copy.donor_user_id ?? null,
+                  isbn: book.isbn,
+                  title: book.title,
+                  author: book.author,
+                  publisher: book.publisher,
+                  coverUrl: book.coverUrl,
+                  description: book.description,
+                  volume: book.volume,
+                  seriesTitle: book.seriesTitle,
+                  page: book.page,
+                  price: book.price,
+                  pubDate: book.pubDate,
+                  authorCode: book.authorCode,
+                  isRecommended: book.isRecommended,
+                  aladinItemId: book.aladinItemId,
+                  categoryCode: book.categoryCode,
+                  categoryMain: book.categoryMain,
+                  categoryLabel: book.categoryLabel,
+                }))}
+              />
+            )}
+          </div>
         </div>
 
         <div className="rounded-lg border border-amber-900/10 bg-white/70 p-6 shadow-sm sm:p-8">

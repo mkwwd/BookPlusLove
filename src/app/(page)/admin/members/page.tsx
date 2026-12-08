@@ -255,6 +255,7 @@ function MemberDetailModal({
             이메일 (선택)
           </label>
           <EmailFields
+            autoComplete="off"
             emailId={emailId}
             emailDomain={emailDomain}
             onEmailIdChange={setEmailId}
@@ -409,6 +410,10 @@ function MemberDetailModal({
           <div className="relative w-full">
             <input
               type={showNewPassword ? 'text' : 'password'}
+              autoComplete="new-password"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="8자 이상, 특수문자 포함"
@@ -690,6 +695,7 @@ export default function AdminMembersPage() {
       {isAddMemberOpen && (
         <Modal title="회원 추가" onClose={() => setIsAddMemberOpen(false)}>
           <MemberRegisterForm
+            disableAutofill
             submitLabel="회원 등록"
             onSuccess={() => {
               setIsAddMemberOpen(false);

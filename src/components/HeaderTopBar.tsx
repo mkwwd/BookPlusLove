@@ -12,7 +12,7 @@ const bookmarkClipPath = {
 };
 
 const bookmarkClass =
-  'inline-flex h-14 w-24 shrink-0 items-start justify-center bg-red-900 px-2 pt-2 pb-5 text-lg whitespace-nowrap text-white hover:bg-red-800';
+  'inline-flex h-14 shrink-0 items-start justify-center bg-red-900 px-2 pt-2 pb-5 text-lg whitespace-nowrap text-white hover:bg-red-800';
 
 interface MenuItem {
   label: string;
@@ -87,6 +87,7 @@ export default function HeaderTopBar({
   ];
 
   if (isLoggedIn) {
+    items.push({ label: '마이페이지', href: '/mypage' });
     if (isAdmin) {
       items.push(
         inAdminSection
@@ -106,19 +107,19 @@ export default function HeaderTopBar({
     <>
       <nav
         aria-label="주 메뉴"
-        className="hidden gap-2 drop-shadow-[0_3px_5px_rgba(0,0,0,0.2)] lg:flex">
+        className={`hidden gap-2 drop-shadow-[0_3px_5px_rgba(0,0,0,0.2)] ${isLoggedIn ? 'xl:flex' : 'lg:flex'}`}>
         {items.map((item) => (
           <MenuEntry
             key={item.label}
             item={item}
-            className={bookmarkClass}
+            className={`${bookmarkClass} ${isLoggedIn ? 'w-28' : 'w-24'}`}
             style={bookmarkClipPath}
           />
         ))}
       </nav>
 
       <div
-        className="relative h-14 w-12 shrink-0 drop-shadow-[0_3px_5px_rgba(0,0,0,0.2)] lg:hidden"
+        className={`relative h-14 w-12 shrink-0 drop-shadow-[0_3px_5px_rgba(0,0,0,0.2)] ${isLoggedIn ? 'xl:hidden' : 'lg:hidden'}`}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             setOpen(false);

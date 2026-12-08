@@ -1,4 +1,5 @@
 import { buildSyntheticEmail } from '@/lib/email';
+import { newUserIdError, userIdMatchPattern } from '@/lib/userId';
 import { EMAIL_REGEX, isValidPassword, PHONE_REGEX } from '@/lib/validation';
 import { supabaseServer } from '@/utils/supabase/server';
 
@@ -11,7 +12,7 @@ export async function POST(request: Request) {
   // 없을 뿐, 회원가입 자체는 막지 않는다.
   const providedEmail =
     typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
-  const userId = typeof body?.userId === 'string' ? body.userId : '';
+  const userId = typeof body?.userId === 'string' ? body.userId.trim() : '';
   const password = typeof body?.password === 'string' ? body.password : '';
   const birthdate = typeof body?.birthdate === 'string' ? body.birthdate : '';
   const address = typeof body?.address === 'string' ? body.address.trim() : '';
@@ -34,11 +35,9 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  if (!userId || userId.length < 4 || userId.length > 12) {
-    return Response.json(
-      { error: '아이디는 4~12자로 입력해주세요.' },
-      { status: 400 },
-    );
+  const userIdError = newUserIdError(userId);
+  if (userIdError) {
+    return Response.json({ error: userIdError }, { status: 400 });
   }
   if (!password || !isValidPassword(password)) {
     return Response.json(
@@ -46,12 +45,19 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  const { data: existing } = await supabaseServer
+  const { data: existing, error: lookupError } = await supabaseServer
     .from('users')
     .select('id')
-    .eq('user_id', userId)
+    .filter('user_id', 'imatch', userIdMatchPattern(userId))
+    .limit(1)
     .maybeSingle();
 
+  if (lookupError) {
+    return Response.json(
+      { error: '아이디를 확인하지 못했습니다.' },
+      { status: 500 },
+    );
+  }
   if (existing) {
     return Response.json(
       { error: '이미 사용 중인 아이디입니다.' },

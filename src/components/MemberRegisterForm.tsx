@@ -15,6 +15,7 @@ import {
   formatBirthdate,
   getDaysInMonth,
 } from '@/lib/birthdate';
+import { newUserIdError } from '@/lib/userId';
 import { EMAIL_REGEX, formatPhoneNumber, PHONE_REGEX } from '@/lib/validation';
 
 const SPECIAL_CHAR_REGEX = /[^a-zA-Z0-9]/;
@@ -39,9 +40,11 @@ export interface RegisteredMember {
 export default function MemberRegisterForm({
   onSuccess,
   submitLabel = '회원가입',
+  disableAutofill = false,
 }: {
   onSuccess: (member: RegisteredMember) => void;
   submitLabel?: string;
+  disableAutofill?: boolean;
 }) {
   const [showPassword, setShowPassword] = useState(false);
   const [parish, setParish] = useState<SelectedParish | null>(null);
@@ -67,13 +70,6 @@ export default function MemberRegisterForm({
   const email = `${emailId}@${emailDomain}`;
   const birthdate = formatBirthdate(birthYear, birthMonth, birthDay);
   const daysInSelectedMonth = getDaysInMonth(birthYear, birthMonth);
-
-  const validateUserIdValue = (value: string) => {
-    if (!value.trim()) return '아이디를 입력해주세요';
-    if (value.length < 4 || value.length > 12)
-      return '아이디는 4~12자로 입력해주세요';
-    return undefined;
-  };
 
   const validatePasswordRequired = (value: string) =>
     !value ? '비밀번호를 입력해주세요' : undefined;
@@ -114,7 +110,7 @@ export default function MemberRegisterForm({
       }
     }
 
-    nextErrors.userId = validateUserIdValue(userId);
+    nextErrors.userId = newUserIdError(userId);
     nextErrors.password = validatePasswordRequired(password);
     nextErrors.passwordLength = validatePasswordLength(password);
     nextErrors.passwordSpecialChar = validatePasswordSpecialChar(password);
@@ -189,7 +185,11 @@ export default function MemberRegisterForm({
 
   return (
     <>
-      <form className="space-y-6" onSubmit={handleSubmit} noValidate>
+      <form
+        className="space-y-6"
+        autoComplete={disableAutofill ? 'off' : undefined}
+        onSubmit={handleSubmit}
+        noValidate>
         <div>
           <label className="mb-2 block text-base font-medium text-amber-950">
             이름 <span className="text-red-600">*</span>
@@ -227,6 +227,7 @@ export default function MemberRegisterForm({
             이메일
           </label>
           <EmailFields
+            autoComplete={disableAutofill ? 'off' : undefined}
             emailId={emailId}
             emailDomain={emailDomain}
             onEmailIdChange={setEmailId}
@@ -248,24 +249,26 @@ export default function MemberRegisterForm({
           <div className="flex gap-2">
             <input
               type="text"
+              autoCapitalize="none"
+              autoCorrect="off"
               value={userId}
               onChange={(e) => {
-                const value = e.target.value;
+                const value = e.target.value.toLowerCase();
                 setUserId(value);
                 setUserIdCheckStatus('idle');
                 setErrors((prev) => ({
                   ...prev,
-                  userId: validateUserIdValue(value),
+                  userId: newUserIdError(value),
                 }));
               }}
-              placeholder="아이디를 입력해주세요 (4~12자)"
+              placeholder="대문자 없이 4~12자"
               className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-3 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
             />
             <button
               type="button"
               disabled={isCheckingUserId}
               onClick={() => {
-                const error = validateUserIdValue(userId);
+                const error = newUserIdError(userId);
                 setErrors((prev) => ({ ...prev, userId: error }));
                 if (!error) checkUserId();
               }}
@@ -300,6 +303,10 @@ export default function MemberRegisterForm({
           <div className="relative">
             <input
               type={showPassword ? 'text' : 'password'}
+              autoComplete={disableAutofill ? 'new-password' : undefined}
+              autoCapitalize={disableAutofill ? 'none' : undefined}
+              autoCorrect={disableAutofill ? 'off' : undefined}
+              spellCheck={disableAutofill ? false : undefined}
               value={password}
               onChange={(e) => {
                 const value = e.target.value;
@@ -347,6 +354,10 @@ export default function MemberRegisterForm({
           </label>
           <input
             type={showPassword ? 'text' : 'password'}
+            autoComplete={disableAutofill ? 'new-password' : undefined}
+            autoCapitalize={disableAutofill ? 'none' : undefined}
+            autoCorrect={disableAutofill ? 'off' : undefined}
+            spellCheck={disableAutofill ? false : undefined}
             value={passwordConfirm}
             onChange={(e) => {
               const value = e.target.value;
