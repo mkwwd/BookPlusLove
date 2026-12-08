@@ -37,12 +37,12 @@ test('case-insensitive lookup matches only the complete literal user ID', () => 
   assert.ok(!newUserIdError('한글독자'));
 });
 
-function stubMembers() {
+function stubMembers(userId = 'BookUser') {
   const calls = [];
   const filters = [];
   const user = {
     id: 1,
-    user_id: 'BookUser',
+    user_id: userId,
     email: 'reader@example.com',
     name: 'Reader',
   };
@@ -92,8 +92,8 @@ function stubMembers() {
   return { db, calls };
 }
 
-test('login and recovery find older mixed-case IDs without changing the password', async () => {
-  const { db, calls } = stubMembers();
+test('login and recovery require the exact stored ID and preserve password case', async () => {
+  const { db, calls } = stubMembers('bookuser');
   const server = { '@/utils/supabase/server': { supabaseServer: db } };
   const login = load('src/app/api/login/route.ts', {
     ...server,
@@ -117,24 +117,21 @@ test('login and recovery find older mixed-case IDs without changing the password
     },
   });
   const password = 'KeEpCase123!';
-  assert.equal(
-    (await login.POST({ json: async () => ({ userId: 'BOOKuser', password }) }))
-      .status,
-    200,
-  );
-  assert.equal(
-    (
-      await reset.POST({
-        url: 'https://example.com/api/users/verify-reset',
-        json: async () => ({
-          userId: 'bookuser',
-          name: 'Reader',
-          email: 'reader@example.com',
-        }),
-      })
-    ).status,
-    200,
-  );
+  const signIn = (userId) =>
+    login.POST({ json: async () => ({ userId, password }) });
+  const recover = (userId) =>
+    reset.POST({
+      url: 'https://example.com/api/users/verify-reset',
+      json: async () => ({
+        userId,
+        name: 'Reader',
+        email: 'reader@example.com',
+      }),
+    });
+  assert.equal((await signIn('BookUser')).status, 401);
+  assert.equal((await recover('BookUser')).status, 404);
+  assert.equal((await signIn('bookuser')).status, 200);
+  assert.equal((await recover('bookuser')).status, 200);
   assert.deepEqual(calls, [
     ['login', 'reader@example.com', password],
     ['recover', 'reader@example.com'],

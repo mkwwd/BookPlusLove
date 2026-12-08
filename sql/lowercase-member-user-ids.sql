@@ -1,4 +1,4 @@
--- Run only after the case-insensitive login and recovery code is deployed.
+-- Existing mixed-case IDs must be entered in lowercase after this migration.
 begin;
 set local lock_timeout = '5s';
 lock table public.users in share row exclusive mode;

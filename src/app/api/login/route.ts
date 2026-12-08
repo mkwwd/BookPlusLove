@@ -1,4 +1,3 @@
-import { userIdMatchPattern } from '@/lib/userId';
 import { createRouteClient } from '@/utils/supabase/route';
 import { supabaseServer } from '@/utils/supabase/server';
 
@@ -17,7 +16,7 @@ export async function POST(request: Request) {
   const { data: userRow, error: lookupError } = await supabaseServer
     .from('users')
     .select('email')
-    .filter('user_id', 'imatch', userIdMatchPattern(userId))
+    .eq('user_id', userId)
     .maybeSingle();
 
   if (lookupError || !userRow) {
