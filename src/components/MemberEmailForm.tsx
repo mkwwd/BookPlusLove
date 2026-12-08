@@ -115,14 +115,18 @@ export default function MemberEmailForm({
             <X aria-hidden="true" className="size-5" />
           </button>
         </div>
-        <form ref={formRef} onSubmit={submit} className="px-5 py-5 sm:px-6">
+        <form
+          ref={formRef}
+          autoComplete="off"
+          onSubmit={submit}
+          className="px-5 py-5 sm:px-6">
           <fieldset hidden={candidate !== null} className="grid gap-3">
             <label className="grid gap-1.5 text-sm">
               새 이메일
               <input
                 type="email"
                 name="email"
-                autoComplete="email"
+                autoComplete="off"
                 autoFocus
                 required
                 maxLength={254}
@@ -134,7 +138,7 @@ export default function MemberEmailForm({
               <input
                 type="password"
                 name="currentPassword"
-                autoComplete="current-password"
+                autoComplete="off"
                 required
                 className={inputClass}
               />
