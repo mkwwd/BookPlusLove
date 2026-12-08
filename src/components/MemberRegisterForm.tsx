@@ -39,9 +39,11 @@ export interface RegisteredMember {
 export default function MemberRegisterForm({
   onSuccess,
   submitLabel = '회원가입',
+  disableAutofill = false,
 }: {
   onSuccess: (member: RegisteredMember) => void;
   submitLabel?: string;
+  disableAutofill?: boolean;
 }) {
   const [showPassword, setShowPassword] = useState(false);
   const [parish, setParish] = useState<SelectedParish | null>(null);
@@ -189,7 +191,11 @@ export default function MemberRegisterForm({
 
   return (
     <>
-      <form className="space-y-6" onSubmit={handleSubmit} noValidate>
+      <form
+        className="space-y-6"
+        autoComplete={disableAutofill ? 'off' : undefined}
+        onSubmit={handleSubmit}
+        noValidate>
         <div>
           <label className="mb-2 block text-base font-medium text-amber-950">
             이름 <span className="text-red-600">*</span>
@@ -227,6 +233,7 @@ export default function MemberRegisterForm({
             이메일
           </label>
           <EmailFields
+            autoComplete={disableAutofill ? 'off' : undefined}
             emailId={emailId}
             emailDomain={emailDomain}
             onEmailIdChange={setEmailId}
@@ -300,6 +307,10 @@ export default function MemberRegisterForm({
           <div className="relative">
             <input
               type={showPassword ? 'text' : 'password'}
+              autoComplete={disableAutofill ? 'new-password' : undefined}
+              autoCapitalize={disableAutofill ? 'none' : undefined}
+              autoCorrect={disableAutofill ? 'off' : undefined}
+              spellCheck={disableAutofill ? false : undefined}
               value={password}
               onChange={(e) => {
                 const value = e.target.value;
@@ -347,6 +358,10 @@ export default function MemberRegisterForm({
           </label>
           <input
             type={showPassword ? 'text' : 'password'}
+            autoComplete={disableAutofill ? 'new-password' : undefined}
+            autoCapitalize={disableAutofill ? 'none' : undefined}
+            autoCorrect={disableAutofill ? 'off' : undefined}
+            spellCheck={disableAutofill ? false : undefined}
             value={passwordConfirm}
             onChange={(e) => {
               const value = e.target.value;

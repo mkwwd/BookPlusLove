@@ -584,12 +584,10 @@ test('dashboard orders the parent management entry points', () => {
   const { QUICK_LINKS } = loadComponent(`${adminRoot}/page.tsx`, {
     extra: 'export { QUICK_LINKS };',
   });
-  assert.deepEqual(Array.from(QUICK_LINKS, (link) => link.href), [
-    '/admin/members',
-    '/admin/books',
-    '/admin/loans',
-    '/admin/notices',
-  ]);
+  assert.deepEqual(
+    Array.from(QUICK_LINKS, (link) => link.href),
+    ['/admin/members', '/admin/books', '/admin/loans', '/admin/notices'],
+  );
 });
 
 for (const tab of ['admin', 'regular']) {
@@ -605,6 +603,86 @@ for (const tab of ['admin', 'regular']) {
     );
   });
 }
+
+test('member editing opts out of email autofill and treats a reset password as new', () => {
+  const { default: EmailFields } = loadComponent(
+    'src/components/EmailFields.tsx',
+  );
+  const { MemberDetailModal } = loadComponent(`${adminRoot}/members/page.tsx`, {
+    extra: 'export { MemberDetailModal };',
+    overrides: {
+      react: { useState: (initial) => [initial, () => {}] },
+      '@/components/EmailFields': { default: EmailFields },
+    },
+  });
+  const fields = nodes(
+    MemberDetailModal({
+      member: {
+        id: 8,
+        name: 'Member',
+        email: 'member@example.com',
+        role: 'USER',
+        phone: '',
+        birthdate: null,
+        joinedAt: '2026-12-01',
+      },
+      adminCount: 1,
+      onClose() {},
+      onChanged() {},
+    }),
+  );
+  const email = fields.find((field) => field.type === EmailFields);
+  assert.deepEqual(
+    nodes(EmailFields(email.props))
+      .filter((field) => field.type === 'input')
+      .map((field) => [field.props.autoComplete, field.props.value]),
+    [
+      ['off', 'member'],
+      ['off', 'example.com'],
+    ],
+  );
+  const password = fields.find((field) => field.props?.type === 'password');
+  assert.equal(password.props.value, '');
+  assert.equal(password.props.autoComplete, 'new-password');
+  assert.equal(password.props.autoCapitalize, 'none');
+});
+
+test('administrator member registration disables autofill without changing signup', () => {
+  const EmailFields = 'EmailFields';
+  const { default: Register } = loadComponent(
+    'src/components/MemberRegisterForm.tsx',
+    {
+      overrides: {
+        react: { useState: (initial) => [initial, () => {}] },
+        '@/components/EmailFields': { default: EmailFields },
+      },
+    },
+  );
+  const page = loadComponent(`${adminRoot}/members/page.tsx`, {
+    overrides: {
+      '@/components/MemberRegisterForm': { default: Register },
+    },
+  }).default();
+  const add = nodes(page).find((node) => node.type === Register);
+  assert.equal(add.props.disableAutofill, true);
+  for (const disableAutofill of [true, false]) {
+    const tree = nodes(Register({ disableAutofill, onSuccess() {} }));
+    const email = tree.find((node) => node.type === EmailFields);
+    const passwords = tree.filter((node) => node.props?.type === 'password');
+    assert.equal(email.props.autoComplete, disableAutofill ? 'off' : undefined);
+    assert.equal(passwords.length, 2);
+    for (const input of passwords) {
+      assert.equal(
+        input.props.autoComplete,
+        disableAutofill ? 'new-password' : undefined,
+      );
+      assert.equal(
+        input.props.autoCapitalize,
+        disableAutofill ? 'none' : undefined,
+      );
+    }
+  }
+});
 
 for (const tab of ['all', 'recommended']) {
   test(`book ${tab} tab retains the category management link`, () => {

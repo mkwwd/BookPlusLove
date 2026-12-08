@@ -13,17 +13,20 @@ export default function EmailFields({
   emailDomain,
   onEmailIdChange,
   onEmailDomainChange,
+  autoComplete,
 }: {
   emailId: string;
   emailDomain: string;
   onEmailIdChange: (value: string) => void;
   onEmailDomainChange: (value: string) => void;
+  autoComplete?: 'off';
 }) {
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
       <div className="flex items-center gap-2">
         <input
           type="text"
+          autoComplete={autoComplete}
           value={emailId}
           onChange={(e) => onEmailIdChange(e.target.value)}
           placeholder="이메일"
@@ -32,6 +35,7 @@ export default function EmailFields({
         <span className="text-amber-950">@</span>
         <input
           type="text"
+          autoComplete={autoComplete}
           value={emailDomain}
           onChange={(e) => onEmailDomainChange(e.target.value)}
           placeholder="도메인"
