@@ -2,40 +2,99 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import { X } from 'lucide-react';
+import { Crop, Eye, RotateCcw, RotateCw, Scan } from 'lucide-react';
 
-// 책 표지 카드(BookShape)와 동일한 5:6 비율
-const COVER_RATIO = 5 / 6;
-const OUTPUT_WIDTH = 600;
-const OUTPUT_HEIGHT = Math.round(OUTPUT_WIDTH / COVER_RATIO);
-const MAX_ZOOM = 3;
+import { BookShape } from './BookCard';
 
-interface Point {
-  x: number;
-  y: number;
+const coverWidth = 600;
+const coverHeight = 720;
+const fullFrame = { left: 0, top: 0, right: 1, bottom: 1 };
+const corners = [
+  ['left', 'top', '왼쪽 위'],
+  ['right', 'top', '오른쪽 위'],
+  ['left', 'bottom', '왼쪽 아래'],
+  ['right', 'bottom', '오른쪽 아래'],
+] as const;
+type Corner = (typeof corners)[number];
+
+function resize(
+  frame: typeof fullFrame,
+  [x, y]: Corner,
+  dx: number,
+  dy: number,
+) {
+  return {
+    ...frame,
+    [x]:
+      x === 'left'
+        ? Math.max(0, Math.min(frame.right - 0.16, frame.left + dx))
+        : Math.min(1, Math.max(frame.left + 0.16, frame.right + dx)),
+    [y]:
+      y === 'top'
+        ? Math.max(0, Math.min(frame.bottom - 0.16, frame.top + dy))
+        : Math.min(1, Math.max(frame.top + 0.16, frame.bottom + dy)),
+  };
 }
+const primary =
+  'rounded bg-red-900 px-5 py-2.5 text-white hover:bg-red-800 disabled:opacity-50';
+const secondary =
+  'rounded border border-amber-900/25 px-4 py-2.5 hover:bg-amber-50';
 
-export default function PhotoCapture({
-  title = '사진 촬영',
-  onCapture,
-  onClose,
-}: {
-  title?: string;
+type Picture = HTMLImageElement | HTMLCanvasElement;
+type Point = { x: number; y: number };
+type Actions = {
   onCapture: (file: File) => void;
   onClose: () => void;
-}) {
+};
+
+export default function PhotoCapture({
+  source,
+  ...actions
+}: Actions & { source: File | 'camera' }) {
+  const [picture, setPicture] = useState<Picture | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (source === 'camera') return;
+    const image = new Image();
+    const url = URL.createObjectURL(source);
+    image.onload = () => setPicture(image);
+    image.onerror = () => setFailed(true);
+    image.src = url;
+    return () => {
+      image.onload = image.onerror = null;
+      URL.revokeObjectURL(url);
+    };
+  }, [source]);
+
+  if (picture)
+    return (
+      <CropStage
+        image={picture}
+        onRetake={source === 'camera' ? () => setPicture(null) : undefined}
+        {...actions}
+      />
+    );
+  if (source === 'camera') return <Camera onShoot={setPicture} />;
+  return (
+    <p role="status" className="p-5">
+      {failed
+        ? '이미지를 열 수 없습니다. 다른 파일을 선택해주세요.'
+        : '사진을 불러오는 중입니다.'}
+    </p>
+  );
+}
+
+function Camera({ onShoot }: { onShoot: (image: HTMLCanvasElement) => void }) {
+  const supported = typeof navigator.mediaDevices?.getUserMedia === 'function';
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const [captured, setCaptured] = useState<{
-    image: HTMLImageElement;
-    src: string;
-  } | null>(null);
-
   useEffect(() => {
     let cancelled = false;
 
+    if (!supported) return;
     navigator.mediaDevices
       .getUserMedia({ video: { facingMode: 'environment' } })
       .then((stream) => {
@@ -59,7 +118,7 @@ export default function PhotoCapture({
       cancelled = true;
       streamRef.current?.getTracks().forEach((track) => track.stop());
     };
-  }, []);
+  }, [supported]);
 
   const handleCapture = () => {
     const video = videoRef.current;
@@ -72,180 +131,125 @@ export default function PhotoCapture({
     if (!ctx) return;
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-    const src = canvas.toDataURL('image/jpeg', 0.95);
-    const image = new Image();
-    image.onload = () => setCaptured({ image, src });
-    image.src = src;
+    onShoot(canvas);
   };
 
-  if (captured) {
+  if (!supported || error)
     return (
-      <CropStage
-        title={title}
-        image={captured.image}
-        src={captured.src}
-        onRetake={() => setCaptured(null)}
-        onCancel={onClose}
-        onConfirm={onCapture}
-      />
+      <p role="alert" className="p-5">
+        {error ?? '카메라를 사용할 수 없습니다. 파일을 선택해주세요.'}
+      </p>
     );
-  }
-
   return (
-    <div className="overflow-hidden rounded-lg border border-amber-900/20 bg-black shadow-sm">
-      <div className="flex items-center justify-between bg-amber-900/90 px-4 py-2.5">
-        <span className="text-base text-white">{title}</span>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="카메라 닫기"
-          className="text-white hover:text-amber-200">
-          <X className="h-5 w-5" />
+    <>
+      <video
+        ref={videoRef}
+        muted
+        playsInline
+        className="h-[52dvh] w-full bg-black object-contain"
+      />
+      <div className="flex justify-center p-4">
+        <button type="button" className={primary} onClick={handleCapture}>
+          촬영
         </button>
       </div>
-
-      {error ? (
-        <p className="px-5 py-8 text-center text-base text-white">{error}</p>
-      ) : (
-        <>
-          <div className="mx-auto aspect-[5/6] max-h-[70vh] w-full max-w-xs overflow-hidden">
-            <video
-              ref={videoRef}
-              className="h-full w-full object-cover"
-              muted
-              playsInline
-            />
-          </div>
-          <div className="flex justify-center bg-black/80 py-3">
-            <button
-              type="button"
-              onClick={handleCapture}
-              className="rounded bg-red-900 px-5 py-2.5 text-base font-medium text-white transition hover:bg-red-800">
-              촬영
-            </button>
-          </div>
-        </>
-      )}
-    </div>
+    </>
   );
 }
 
 function CropStage({
-  title,
   image,
-  src,
   onRetake,
-  onCancel,
-  onConfirm,
-}: {
-  title: string;
-  image: HTMLImageElement;
-  src: string;
-  onRetake: () => void;
-  onCancel: () => void;
-  onConfirm: (file: File) => void;
-}) {
-  const viewportRef = useRef<HTMLDivElement>(null);
-  const [viewportSize, setViewportSize] = useState({ width: 300, height: 360 });
+  onClose,
+  onCapture,
+}: Actions & { image: Picture; onRetake?: () => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const drag = useRef<(Point & { corner?: Corner }) | null>(null);
+  const result = useRef<HTMLCanvasElement>(null);
+  const [frame, setFrame] = useState(fullFrame);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [turn, setTurn] = useState(0);
   const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
-  const dragState = useRef<{ start: Point; startPan: Point } | null>(null);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(false);
+
+  const width = turn % 2 ? image.height : image.width;
+  const height = turn % 2 ? image.width : image.height;
+  const base = Math.min(coverWidth / width, coverHeight / height);
+  const scale = base * zoom;
+
+  // Allow free positioning, but keep at least half of the smaller span visible.
+  const constrain = (x: number, y: number, z: number) => {
+    const limitX = Math.max(1, (width * base * z) / coverWidth) / 2;
+    const limitY = Math.max(1, (height * base * z) / coverHeight) / 2;
+    return {
+      x: Math.max(-limitX, Math.min(limitX, x)),
+      y: Math.max(-limitY, Math.min(limitY, y)),
+    };
+  };
 
   useEffect(() => {
-    const el = viewportRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const bs = Math.max(
-      rect.width / image.naturalWidth,
-      rect.height / image.naturalHeight,
-    );
-    setViewportSize({ width: rect.width, height: rect.height });
-    setPan({
-      x: (rect.width - image.naturalWidth * bs) / 2,
-      y: (rect.height - image.naturalHeight * bs) / 2,
-    });
-  }, [image]);
-
-  const baseScale = Math.max(
-    viewportSize.width / image.naturalWidth,
-    viewportSize.height / image.naturalHeight,
-  );
-  const scale = baseScale * zoom;
-  const displayWidth = image.naturalWidth * scale;
-  const displayHeight = image.naturalHeight * scale;
-
-  const clampPan = (next: Point, width: number, height: number): Point => ({
-    x: Math.min(0, Math.max(viewportSize.width - width, next.x)),
-    y: Math.min(0, Math.max(viewportSize.height - height, next.y)),
-  });
-
-  const handleZoomChange = (nextZoom: number) => {
-    const nextScale = baseScale * nextZoom;
-    const nextDisplayWidth = image.naturalWidth * nextScale;
-    const nextDisplayHeight = image.naturalHeight * nextScale;
-    setZoom(nextZoom);
-    setPan(
-      clampPan(
-        {
-          x: (viewportSize.width - nextDisplayWidth) / 2,
-          y: (viewportSize.height - nextDisplayHeight) / 2,
-        },
-        nextDisplayWidth,
-        nextDisplayHeight,
-      ),
-    );
-  };
-
-  const handlePointerDown = (e: React.PointerEvent) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragState.current = {
-      start: { x: e.clientX, y: e.clientY },
-      startPan: pan,
-    };
-  };
-
-  const handlePointerMove = (e: React.PointerEvent) => {
-    if (!dragState.current) return;
-    const { start, startPan } = dragState.current;
-    const next = {
-      x: startPan.x + (e.clientX - start.x),
-      y: startPan.y + (e.clientY - start.y),
-    };
-    setPan(clampPan(next, displayWidth, displayHeight));
-  };
-
-  const handlePointerUp = () => {
-    dragState.current = null;
-  };
-
-  const handleConfirm = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = OUTPUT_WIDTH;
-    canvas.height = OUTPUT_HEIGHT;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.current?.getContext('2d');
     if (!ctx) return;
+    ctx.save();
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, coverWidth, coverHeight);
+    ctx.translate(coverWidth * (0.5 + pan.x), coverHeight * (0.5 + pan.y));
+    ctx.rotate((turn * Math.PI) / 2);
+    ctx.scale(scale, scale);
+    ctx.drawImage(image, -image.width / 2, -image.height / 2);
+    ctx.restore();
 
-    const sourceX = -pan.x / scale;
-    const sourceY = -pan.y / scale;
-    const sourceWidth = viewportSize.width / scale;
-    const sourceHeight = viewportSize.height / scale;
-
-    ctx.drawImage(
-      image,
-      sourceX,
-      sourceY,
-      sourceWidth,
-      sourceHeight,
-      0,
-      0,
-      OUTPUT_WIDTH,
-      OUTPUT_HEIGHT,
+    // Render the selection from the original, not the downscaled editor canvas.
+    const out = result.current?.getContext('2d');
+    if (!out) return;
+    const { left, right, top, bottom } = frame;
+    const factor = 1 / Math.max(right - left, bottom - top);
+    out.save();
+    out.fillStyle = 'white';
+    out.fillRect(0, 0, coverWidth, coverHeight);
+    out.translate(coverWidth / 2, coverHeight / 2);
+    out.scale(factor, factor);
+    const cw = (right - left) * coverWidth;
+    const ch = (bottom - top) * coverHeight;
+    out.beginPath();
+    out.rect(-cw / 2, -ch / 2, cw, ch);
+    out.clip();
+    out.translate(
+      coverWidth * (0.5 + pan.x - (left + right) / 2),
+      coverHeight * (0.5 + pan.y - (top + bottom) / 2),
     );
+    out.rotate((turn * Math.PI) / 2);
+    out.scale(scale, scale);
+    out.drawImage(image, -image.width / 2, -image.height / 2);
+    out.restore();
+  }, [image, pan, turn, scale, frame]);
 
-    canvas.toBlob(
+  const resetFrame = () => {
+    setFrame(fullFrame);
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
+
+  const rotate = (direction: number) => {
+    setTurn((turn + direction + 4) % 4);
+    resetFrame();
+  };
+
+  const confirm = () => {
+    const el = result.current;
+    if (!el || saving) return;
+    setSaving(true);
+    el.toBlob(
       (blob) => {
-        if (!blob) return;
-        onConfirm(
+        if (result.current !== el) return;
+        if (!blob) {
+          setError(true);
+          setSaving(false);
+          return;
+        }
+        onCapture(
           new File([blob], `cover-${Date.now()}.jpg`, { type: 'image/jpeg' }),
         );
       },
@@ -255,66 +259,197 @@ function CropStage({
   };
 
   return (
-    <div className="overflow-hidden rounded-lg border border-amber-900/20 bg-black shadow-sm">
-      <div className="flex items-center justify-between bg-amber-900/90 px-4 py-2.5">
-        <span className="text-base text-white">{title} · 자르기</span>
+    <>
+      <div className="mx-4 my-3 flex rounded-md bg-amber-950/5 p-1">
         <button
           type="button"
-          onClick={onCancel}
-          aria-label="카메라 닫기"
-          className="text-white hover:text-amber-200">
-          <X className="h-5 w-5" />
+          aria-pressed={!preview}
+          className="flex flex-1 items-center justify-center gap-1 rounded py-2 text-sm aria-pressed:bg-white aria-pressed:font-medium aria-pressed:text-red-900 aria-pressed:shadow-sm"
+          onClick={() => setPreview(null)}>
+          <Crop size={16} />
+          표지 편집하기
+        </button>
+        <button
+          type="button"
+          aria-pressed={!!preview}
+          className="flex flex-1 items-center justify-center gap-1 rounded py-2 text-sm aria-pressed:bg-white aria-pressed:font-medium aria-pressed:text-red-900 aria-pressed:shadow-sm"
+          onClick={() =>
+            setPreview(result.current?.toDataURL('image/jpeg', 0.9) ?? null)
+          }>
+          <Eye size={16} />
+          미리보기
         </button>
       </div>
-
-      <div className="flex flex-col items-center gap-3 bg-black/80 py-4">
-        <div
-          ref={viewportRef}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerLeave={handlePointerUp}
-          className="relative aspect-[5/6] max-h-[60vh] w-full max-w-xs touch-none overflow-hidden bg-black">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={src}
-            alt="촬영한 표지 미리보기"
-            draggable={false}
-            className="absolute top-0 left-0 max-w-none select-none"
-            style={{
-              width: displayWidth,
-              height: displayHeight,
-              transform: `translate(${pan.x}px, ${pan.y}px)`,
-            }}
-          />
+      {preview && (
+        <div className="flex justify-center bg-stone-100 p-5">
+          <div className="w-[min(100%,35dvh)] [&>div]:max-w-none">
+            <BookShape coverUrl={preview} title="저장할" />
+          </div>
         </div>
-
-        <input
-          type="range"
-          min={1}
-          max={MAX_ZOOM}
-          step={0.01}
-          value={zoom}
-          onChange={(e) => handleZoomChange(Number(e.target.value))}
-          className="w-full max-w-xs"
-          aria-label="확대/축소"
-        />
-
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={onRetake}
-            className="rounded border border-white/30 px-5 py-2.5 text-base font-medium text-white transition hover:bg-white/10">
-            다시 촬영
-          </button>
-          <button
-            type="button"
-            onClick={handleConfirm}
-            className="rounded bg-red-900 px-5 py-2.5 text-base font-medium text-white transition hover:bg-red-800">
-            사용하기
-          </button>
+      )}
+      <div
+        className={preview ? 'hidden' : 'flex justify-center bg-stone-900 p-5'}>
+        <div
+          className="relative w-[min(100%,35dvh)] cursor-grab touch-none outline-2 outline-white select-none active:cursor-grabbing"
+          onPointerDown={(e) => {
+            if (!e.isPrimary) return;
+            const corner = corners.find(
+              (c) => c[2] === (e.target as HTMLElement).dataset.corner,
+            );
+            e.currentTarget.setPointerCapture(e.pointerId);
+            drag.current = { x: e.clientX, y: e.clientY, corner };
+          }}
+          onPointerMove={(e) => {
+            if (
+              !drag.current ||
+              !e.currentTarget.hasPointerCapture(e.pointerId)
+            )
+              return;
+            const bounds = e.currentTarget.getBoundingClientRect();
+            const dx = (e.clientX - drag.current.x) / bounds.width;
+            const dy = (e.clientY - drag.current.y) / bounds.height;
+            const { corner } = drag.current;
+            drag.current = { x: e.clientX, y: e.clientY, corner };
+            if (corner) setFrame((prev) => resize(prev, corner, dx, dy));
+            else setPan((prev) => constrain(prev.x + dx, prev.y + dy, zoom));
+          }}
+          onLostPointerCapture={() => {
+            drag.current = null;
+          }}>
+          <canvas
+            ref={canvas}
+            width={coverWidth}
+            height={coverHeight}
+            aria-label="표지 편집 영역"
+            className="block h-auto w-full"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden">
+            <div
+              className="absolute border-2 border-dashed border-white shadow-[0_0_0_100vmax_rgb(0_0_0/55%),inset_0_0_0_1px_rgb(0_0_0/40%)]"
+              style={{
+                left: frame.left * 100 + '%',
+                top: frame.top * 100 + '%',
+                right: (1 - frame.right) * 100 + '%',
+                bottom: (1 - frame.bottom) * 100 + '%',
+              }}
+            />
+          </div>
+          {corners.map((corner) => {
+            const [x, y, label] = corner;
+            return (
+              <button
+                type="button"
+                key={label}
+                data-corner={label}
+                aria-label={label + ' 자르기'}
+                title={label + ' 자르기'}
+                className="absolute flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center"
+                style={{
+                  left: frame[x] * 100 + '%',
+                  top: frame[y] * 100 + '%',
+                  cursor:
+                    (x === 'left') === (y === 'top')
+                      ? 'nwse-resize'
+                      : 'nesw-resize',
+                }}
+                onKeyDown={(e) => {
+                  const dx =
+                    Number(e.key === 'ArrowRight') -
+                    Number(e.key === 'ArrowLeft');
+                  const dy =
+                    Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp');
+                  if (dx || dy) {
+                    e.preventDefault();
+                    setFrame((prev) =>
+                      resize(prev, corner, dx / 100, dy / 100),
+                    );
+                  }
+                }}>
+                <span className="pointer-events-none size-4 rounded-full border-2 border-white bg-red-900 shadow-md" />
+              </button>
+            );
+          })}
         </div>
       </div>
-    </div>
+      <canvas ref={result} width={coverWidth} height={coverHeight} hidden />
+      {preview ? (
+        <div className="flex h-16 items-center justify-center text-sm text-amber-900 tabular-nums">
+          {coverWidth} × {coverHeight} px
+        </div>
+      ) : (
+        <div className="flex items-center justify-center gap-2 px-4 py-3">
+          <button
+            type="button"
+            title="왼쪽으로 90도 회전"
+            aria-label="왼쪽으로 90도 회전"
+            className="rounded p-2.5 hover:bg-amber-50"
+            onClick={() => rotate(-1)}>
+            <RotateCcw size={20} />
+          </button>
+          <button
+            type="button"
+            title="오른쪽으로 90도 회전"
+            aria-label="오른쪽으로 90도 회전"
+            className="rounded p-2.5 hover:bg-amber-50"
+            onClick={() => rotate(1)}>
+            <RotateCw size={20} />
+          </button>
+          <button
+            type="button"
+            title="사진 전체 보기"
+            aria-label="사진 전체 보기"
+            className="rounded p-2 hover:bg-amber-50"
+            onClick={resetFrame}>
+            <Scan size={20} />
+          </button>
+          <input
+            type="range"
+            min={0.5}
+            max={3}
+            step={0.01}
+            value={zoom}
+            aria-label="확대/축소"
+            className="min-w-0 flex-1 accent-red-900"
+            onChange={(e) => {
+              const next = Number(e.target.value);
+              setPan(
+                constrain((pan.x * next) / zoom, (pan.y * next) / zoom, next),
+              );
+              setZoom(next);
+            }}
+          />
+          <span className="w-12 text-right text-sm tabular-nums">
+            {Math.round(zoom * 100)}%
+          </span>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="px-4 text-red-800">
+          표지를 만들 수 없습니다. 다시 시도해주세요.
+        </p>
+      )}
+      <div className="flex flex-wrap justify-end gap-2 border-t border-amber-900/10 p-4">
+        {onRetake && (
+          <button
+            type="button"
+            className={secondary + ' mr-auto'}
+            onClick={onRetake}>
+            다시 촬영
+          </button>
+        )}
+        <button type="button" className={secondary} onClick={onClose}>
+          취소
+        </button>
+        <button
+          type="button"
+          className={primary}
+          disabled={saving}
+          onClick={confirm}>
+          적용
+        </button>
+      </div>
+    </>
   );
 }

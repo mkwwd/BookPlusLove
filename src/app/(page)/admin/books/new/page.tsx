@@ -286,12 +286,14 @@ function rowToScannedBook(
 
 function ScannedBookTable({
   books,
+  registrationErrors,
   categories,
   onRemove,
   onUpdate,
   emptyText,
 }: {
   books: ScannedBook[];
+  registrationErrors?: ReadonlyMap<string, string>;
   categories: BookCategory[];
   onRemove: (id: string) => void;
   onUpdate: (id: string, patch: Partial<ScannedBook>) => void;
@@ -371,7 +373,7 @@ function ScannedBookTable({
       )}
       <div
         ref={scrollRef}
-        className="scrollbar-visible max-h-[70vh] max-w-full overflow-auto rounded-lg border border-amber-900/20 bg-white/40 shadow-sm backdrop-blur-sm">
+        className="scrollbar-visible @container max-h-[70vh] max-w-full overflow-auto rounded-lg border border-amber-900/20 bg-white/40 shadow-sm backdrop-blur-sm">
         <table className="w-full min-w-max text-left text-base whitespace-nowrap">
           <thead className="border-b border-amber-900/20 text-amber-800">
             <tr>
@@ -404,6 +406,7 @@ function ScannedBookTable({
               </tr>
             ) : (
               books.map((book) => {
+                const failure = registrationErrors?.get(book.id);
                 const trimmedRegNo = book.regNo.trim();
                 const isRegNoInvalid =
                   trimmedRegNo === '' || !isValidRegNo(trimmedRegNo);
@@ -412,7 +415,7 @@ function ScannedBookTable({
                   books.filter((b) => b.regNo.trim() === trimmedRegNo).length >
                     1;
 
-                return (
+                return [
                   <tr key={book.id}>
                     <td className="px-5 py-3">
                       <div className="flex w-44 items-start gap-3">
@@ -730,8 +733,17 @@ function ScannedBookTable({
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </td>
-                  </tr>
-                );
+                  </tr>,
+                  failure && (
+                    <tr key={book.id + '-error'} className="bg-red-50">
+                      <td colSpan={16} className="p-0">
+                        <p className="sticky left-0 w-[100cqw] px-5 py-3 text-sm break-words whitespace-pre-wrap text-red-800">
+                          <strong>등록 실패 ({book.regNo})</strong>: {failure}
+                        </p>
+                      </td>
+                    </tr>
+                  ),
+                ];
               })
             )}
           </tbody>
@@ -810,7 +822,18 @@ function BookRegisterContent() {
     setMethod(next);
   };
 
+  const [registrationErrors, setRegistrationErrors] = useState(
+    new Map<string, string>(),
+  );
+
   const updateEntry = (id: string, patch: Partial<ScannedBook>) => {
+    if (registrationErrors.has(id)) {
+      setRegistrationErrors((prev) => {
+        const next = new Map(prev);
+        next.delete(id);
+        return next;
+      });
+    }
     if (patch.coverUrl !== undefined) {
       const previousUrl = entries.find((book) => book.id === id)?.coverUrl;
       if (previousUrl?.startsWith('blob:') && previousUrl !== patch.coverUrl) {
@@ -964,17 +987,25 @@ function BookRegisterContent() {
           );
         }
 
-        const failedRegNos = new Set(
-          body.failed.map((item) => item.regNo.trim()),
+        const failures = new Map(
+          body.failed.map((item) => [item.regNo.trim(), item.error]),
         );
+        const batchErrors = new Map<string, string>();
         const savedIds = new Set<string>();
         for (const book of batch) {
-          if (failedRegNos.has(book.regNo.trim())) continue;
+          const reason = failures.get(book.regNo.trim());
+          if (failures.has(book.regNo.trim())) {
+            batchErrors.set(book.id, reason || '도서 정보를 확인해주세요.');
+            continue;
+          }
           savedIds.add(book.id);
           if (book.coverUrl?.startsWith('blob:'))
             URL.revokeObjectURL(book.coverUrl);
         }
         // Commit confirmed batches immediately; retain original failed/unsent drafts for retry.
+        if (batchErrors.size) {
+          setRegistrationErrors((prev) => new Map([...prev, ...batchErrors]));
+        }
         setEntries((prev) => prev.filter((book) => !savedIds.has(book.id)));
         result.registered += body.registered;
         result.failed.push(...body.failed);
@@ -998,6 +1029,7 @@ function BookRegisterContent() {
   });
 
   const handleSubmit = () => {
+    setRegistrationErrors(new Map());
     setJustSubmitted(false);
     setSubmitResult(null);
     submitEntries(entries);
@@ -1016,6 +1048,7 @@ function BookRegisterContent() {
         URL.revokeObjectURL(book.coverUrl);
     }
     setEntries([]);
+    setRegistrationErrors(new Map());
     setFileName(null);
     setExcelParseError(null);
     setJustSubmitted(false);
@@ -1077,21 +1110,6 @@ function BookRegisterContent() {
             <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-5 py-3 text-base text-green-800">
               <CheckCircle2 className="h-5 w-5" />
               {submitResult.registered}권이 등록되었습니다.
-            </div>
-          )}
-          {submitResult.failed.length > 0 && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-5 py-3 text-base text-red-700">
-              <p>{submitResult.failed.length}권은 등록에 실패했습니다:</p>
-              <ul className="mt-1 list-disc pl-5 text-sm">
-                {submitResult.failed.map((f) => (
-                  <li key={f.regNo}>
-                    {f.title} ({f.regNo}) — {f.error}
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-1 text-sm">
-                실패한 항목은 아래 목록에 남겨뒀어요. 고친 뒤 다시 등록해주세요.
-              </p>
             </div>
           )}
           {submitResult.coverWarnings.length > 0 && (
@@ -1157,6 +1175,7 @@ function BookRegisterContent() {
 
         <ScannedBookTable
           books={entries}
+          registrationErrors={registrationErrors}
           categories={categories}
           onRemove={(id) =>
             setEntries((prev) => {

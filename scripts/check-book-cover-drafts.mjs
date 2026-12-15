@@ -104,7 +104,9 @@ function loadDrafts(entries, response) {
     mutation,
     revoked,
     calls,
-    tableProps,
+    get tableProps() {
+      return tableProps;
+    },
     progressUpdates,
     render,
     mutationState,
@@ -134,6 +136,12 @@ test('partial registration keeps original failed draft file and preview for retr
   assert.equal(draft.current()[0], books[1]);
   assert.deepEqual(draft.revoked, ['blob:a']);
   assert.equal(result.coverWarnings[0], 'cleanup failed');
+  draft.render();
+  assert.equal(draft.tableProps.registrationErrors.get('2'), 'duplicate');
+  assert.equal(draft.tableProps.registrationErrors.has('1'), false);
+  draft.tableProps.onUpdate('2', { regNo: 'MB000003' });
+  draft.render();
+  assert.equal(draft.tableProps.registrationErrors.size, 0);
 });
 
 test('failed request keeps files and previews while displaying cleanup warning', async () => {
