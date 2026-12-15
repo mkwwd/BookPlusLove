@@ -5,12 +5,12 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Barcode, ScanLine } from 'lucide-react';
 
+import CoverInput from '@/components/CoverInput';
 import IsbnCompareModal, {
   fetchIsbnLookup,
   type IsbnLookupResponse,
   type LookupFieldKey,
 } from '@/components/IsbnCompareModal';
-import PhotoCapture from '@/components/PhotoCapture';
 import { generateAuthorCode } from '@/lib/authorCode';
 import { isValidIsbn13, looksLikeIsbn } from '@/lib/isbn';
 import { formatPublicationDate } from '@/lib/publicationDate';
@@ -82,7 +82,6 @@ export default function ManualBookEntryForm({
   onReset?: () => void;
 }) {
   const [isCameraOpen, setIsCameraOpen] = useState(false);
-  const [isCoverCameraOpen, setIsCoverCameraOpen] = useState(false);
   const [manualTitle, setManualTitle] = useState('');
   const [manualAuthor, setManualAuthor] = useState('');
   const [manualPublisher, setManualPublisher] = useState('');
@@ -196,12 +195,6 @@ export default function ManualBookEntryForm({
     setManualCoverPreview(URL.createObjectURL(file));
   };
 
-  const handleCoverFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    applyCoverFile(file);
-  };
-
   const handleManualLookup = (scannedIsbn?: string) => {
     const isbn = (scannedIsbn ?? manualIsbn).trim();
     if (!isbn || isManualLookingUp) return;
@@ -269,7 +262,6 @@ export default function ManualBookEntryForm({
     setIsDonorDropdownOpen(false);
     setManualIsbnError(null);
     setIsCameraOpen(false);
-    setIsCoverCameraOpen(false);
     onReset?.();
   };
 
@@ -621,67 +613,21 @@ export default function ManualBookEntryForm({
           />
         </div>
         <div className="sm:col-span-2">
-          <label className="mb-1.5 block text-base font-medium text-amber-950">
-            표지 이미지
-          </label>
-          <div className="flex items-center gap-3">
-            {manualCoverPreview || manualCoverUrl.trim() ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={manualCoverPreview || manualCoverUrl.trim()}
-                alt=""
-                className="h-14 w-10 shrink-0 rounded-sm object-cover"
-              />
-            ) : (
-              <div className="h-14 w-10 shrink-0 rounded-sm bg-amber-100" />
-            )}
-            <input
-              type="text"
-              value={manualCoverUrl}
-              onChange={(e) => {
-                setManualCoverUrl(e.target.value);
-                if (manualCoverFile) {
-                  if (manualCoverPreview)
-                    URL.revokeObjectURL(manualCoverPreview);
-                  setManualCoverFile(null);
-                  setManualCoverPreview('');
-                }
-              }}
-              placeholder="URL을 붙여넣거나 오른쪽에서 파일을 선택해주세요"
-              className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
-            />
-            <label className="shrink-0 cursor-pointer rounded border border-amber-900/30 bg-white/50 px-4 py-2.5 text-base whitespace-nowrap text-amber-950 transition hover:bg-amber-50">
-              파일 선택
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleCoverFileChange}
-                className="hidden"
-              />
-            </label>
-            <button
-              type="button"
-              onClick={() => setIsCoverCameraOpen(true)}
-              className="shrink-0 rounded border border-amber-900/30 bg-white/50 px-4 py-2.5 text-base whitespace-nowrap text-amber-950 transition hover:bg-amber-50">
-              사진으로 촬영
-            </button>
-          </div>
+          <CoverInput
+            url={manualCoverUrl}
+            preview={manualCoverPreview}
+            onUrlChange={(value) => {
+              setManualCoverUrl(value);
+              if (manualCoverPreview) URL.revokeObjectURL(manualCoverPreview);
+              setManualCoverFile(null);
+              setManualCoverPreview('');
+            }}
+            onApply={applyCoverFile}
+          />
           {manualCoverFile && (
             <p className="mt-1.5 text-sm text-amber-800">
               선택된 파일: {manualCoverFile.name} (실제 등록할 때 업로드됩니다)
             </p>
-          )}
-          {isCoverCameraOpen && (
-            <div className="mt-3">
-              <PhotoCapture
-                title="표지 사진 촬영"
-                onCapture={(file) => {
-                  applyCoverFile(file);
-                  setIsCoverCameraOpen(false);
-                }}
-                onClose={() => setIsCoverCameraOpen(false)}
-              />
-            </div>
           )}
         </div>
       </div>

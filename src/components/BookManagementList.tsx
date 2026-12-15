@@ -14,13 +14,13 @@ import {
 } from 'lucide-react';
 
 import BookLabelPrint from '@/components/BookLabelPrint';
+import CoverInput from '@/components/CoverInput';
 import IsbnCompareModal, {
   fetchIsbnLookup,
   type IsbnLookupResponse,
   type LookupFieldKey,
 } from '@/components/IsbnCompareModal';
 import Modal from '@/components/Modal';
-import PhotoCapture from '@/components/PhotoCapture';
 import { useHorizontalWheel } from '@/hooks/useHorizontalWheel';
 import { generateAuthorCode } from '@/lib/authorCode';
 import { categoryGroupLabel } from '@/lib/bookCategory';
@@ -127,7 +127,6 @@ export function EditBookForm({
   const [coverUrl, setCoverUrl] = useState(book.coverUrl ?? '');
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState('');
-  const [isCoverCameraOpen, setIsCoverCameraOpen] = useState(false);
   const [page, setPage] = useState(book.page ?? '');
   const [price, setPrice] = useState(book.price ?? '');
   const [pubDate, setPubDate] = useState(formatPublicationDate(book.pubDate));
@@ -271,12 +270,6 @@ export function EditBookForm({
     setCoverFile(file);
     setCoverUrl('');
     setCoverPreview(URL.createObjectURL(file));
-  };
-
-  const handleCoverFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    applyCoverFile(file);
   };
 
   const handleSave = () => {
@@ -562,70 +555,21 @@ export function EditBookForm({
           />
         </label>
         <div className="sm:col-span-2">
-          <label className="mb-1.5 block text-base font-medium text-amber-950">
-            표지 이미지
-          </label>
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              {coverPreview || coverUrl.trim() ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={coverPreview || coverUrl.trim()}
-                  alt=""
-                  className="h-14 w-10 shrink-0 rounded-sm object-cover"
-                />
-              ) : (
-                <div className="h-14 w-10 shrink-0 rounded-sm bg-amber-100" />
-              )}
-              <input
-                type="text"
-                value={coverUrl}
-                onChange={(e) => {
-                  setCoverUrl(e.target.value);
-                  if (coverFile) {
-                    if (coverPreview) URL.revokeObjectURL(coverPreview);
-                    setCoverFile(null);
-                    setCoverPreview('');
-                  }
-                }}
-                placeholder="URL을 붙여넣거나 아래에서 파일을 선택해주세요"
-                className="w-full min-w-0 rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
-              />
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <label className="cursor-pointer rounded border border-amber-900/30 bg-white/50 px-4 py-2.5 text-base whitespace-nowrap text-amber-950 transition hover:bg-amber-50">
-                파일 선택
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverFileChange}
-                  className="hidden"
-                />
-              </label>
-              <button
-                type="button"
-                onClick={() => setIsCoverCameraOpen(true)}
-                className="rounded border border-amber-900/30 bg-white/50 px-4 py-2.5 text-base whitespace-nowrap text-amber-950 transition hover:bg-amber-50">
-                사진으로 촬영
-              </button>
-            </div>
-          </div>
+          <CoverInput
+            url={coverUrl}
+            preview={coverPreview}
+            onUrlChange={(value) => {
+              setCoverUrl(value);
+              if (coverPreview) URL.revokeObjectURL(coverPreview);
+              setCoverFile(null);
+              setCoverPreview('');
+            }}
+            onApply={applyCoverFile}
+          />
           {coverFile && (
             <p className="mt-1.5 text-sm text-amber-800">
               선택된 파일: {coverFile.name} (저장할 때 업로드됩니다)
             </p>
-          )}
-          {isCoverCameraOpen && (
-            <div className="mt-3">
-              <PhotoCapture
-                title="표지 사진 촬영"
-                onCapture={(file) => {
-                  applyCoverFile(file);
-                  setIsCoverCameraOpen(false);
-                }}
-                onClose={() => setIsCoverCameraOpen(false)}
-              />
-            </div>
           )}
         </div>
       </div>
