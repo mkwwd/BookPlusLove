@@ -140,17 +140,35 @@ test('login and recovery require the exact stored ID and preserve password case'
 
 test('signup rejects uppercase IDs and blocks a lowercase variant of an existing ID', async () => {
   const { db, calls } = stubMembers();
-  const deps = { '@/utils/supabase/server': { supabaseServer: db } };
+  const deps = {
+    '@/utils/supabase/server': { supabaseServer: db },
+    '@/utils/supabase/admin': { requireAdmin: () => assert.fail('self signup') },
+  };
+  const { CONSENT_VERSION } = load('src/lib/consent.ts');
   const register = load('src/app/api/members/route.ts', deps);
   const available = load('src/app/api/users/check-user-id/route.ts', deps);
-  const body = (userId) => ({
+  const body = (userId, overrides = {}) => ({
     json: async () => ({
+      termsConsent: true,
+      privacyConsent: true,
+      sensitiveConsent: false,
+      consentVersion: CONSENT_VERSION,
+      ...overrides,
       name: 'Reader',
       phone: '010-1234-5678',
       userId,
       password: 'Test12345!',
     }),
   });
+  for (const overrides of [
+    { termsConsent: false },
+    { privacyConsent: false },
+    { consentVersion: 'outdated' },
+    { baptismalName: 'test' },
+    { parishId: 1 },
+  ]) {
+    assert.equal((await register.POST(body('bookuser', overrides))).status, 400);
+  }
   assert.equal((await register.POST(body('NewReader'))).status, 400);
   assert.equal((await register.POST(body('bookuser'))).status, 409);
   assert.deepEqual(calls, []);
@@ -200,4 +218,77 @@ test('editing a member without email does not rename the existing Auth account a
     },
   );
   assert.equal(response.status, 200);
+});
+
+test('member edits find later Auth pages and deletion requires atomic confirmation', async () => {
+  const query = {
+    select() {
+      return this;
+    },
+    eq() {
+      return this;
+    },
+    async maybeSingle() {
+      return { data: { id: 8, email: 'member@example.org' } };
+    },
+  };
+  const pages = [];
+  let updated;
+  let result = { error: { code: '23503' } };
+  const { PATCH, DELETE } = load(
+    'src/app/api/admin/members/[memberId]/route.ts',
+    {
+      '@/utils/supabase/admin': {
+        requireAdmin: async () => ({ email: 'admin@example.org' }),
+      },
+      '@/utils/supabase/server': {
+        supabaseServer: {
+          from: () => query,
+          auth: {
+            admin: {
+              async listUsers({ page }) {
+                pages.push(page);
+                return {
+                  data:
+                    page === 1
+                      ? { users: [], nextPage: 2 }
+                      : {
+                          users: [
+                            { email: 'member@example.org', id: 'login-id' },
+                          ],
+                        },
+                };
+              },
+              async updateUserById(id) {
+                updated = id;
+                return { error: null };
+              },
+            },
+          },
+          async rpc(name, args) {
+            assert.equal(name, 'delete_member_account');
+            assert.equal(args.p_member_id, 8);
+            assert.equal(args.p_expected_email, 'member@example.org');
+            assert.equal(args.p_admin_email, 'admin@example.org');
+            return result;
+          },
+        },
+      },
+    },
+  );
+  const context = { params: Promise.resolve({ memberId: '8' }) };
+  const response = await PATCH(
+    { json: async () => ({ password: 'Example123!' }) },
+    context,
+  );
+  assert.equal(response.status, 200);
+  assert.equal(updated, 'login-id');
+  assert.deepEqual(pages, [1, 2]);
+  assert.equal((await DELETE({}, context)).status, 409);
+  result = { error: { code: 'PGRST202' } };
+  assert.equal((await DELETE({}, context)).status, 500);
+  result = { data: false };
+  assert.equal((await DELETE({}, context)).status, 500);
+  result = { data: true };
+  assert.equal((await DELETE({}, context)).status, 200);
 });

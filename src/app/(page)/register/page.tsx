@@ -17,7 +17,10 @@ export default function RegisterPage() {
             </h3>
           </div>
 
-          <MemberRegisterForm onSuccess={() => router.push('/login')} />
+          <MemberRegisterForm
+            disableAutofill
+            onSuccess={() => router.push('/login')}
+          />
         </div>
       </div>
     </div>

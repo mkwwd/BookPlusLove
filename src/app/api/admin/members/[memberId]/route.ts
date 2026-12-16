@@ -19,15 +19,20 @@ interface MemberRow {
   role: string;
 }
 
-// Supabase Auth 쪽엔 public.users.id를 직접 가리키는 컬럼이 없어서,
-// 이메일로 매칭되는 auth 계정을 찾아야 한다. 이 앱 규모(회원 수십~수백
-// 명)에선 listUsers 한 번으로 충분하다.
 async function findAuthUserByEmail(email: string) {
-  const { data } = await supabaseServer.auth.admin.listUsers();
-  return (
-    data?.users.find((u) => u.email?.toLowerCase() === email.toLowerCase()) ??
-    null
-  );
+  const perPage = 100;
+  for (let page = 1; ; page++) {
+    const { data, error } = await supabaseServer.auth.admin.listUsers({
+      page,
+      perPage,
+    });
+    if (error) return null;
+    const match = data.users.find(
+      (u) => u.email?.toLowerCase() === email.toLowerCase(),
+    );
+    if (match) return match;
+    if (!data.nextPage && data.users.length < perPage) return null;
+  }
 }
 
 export async function PATCH(
@@ -232,22 +237,31 @@ export async function DELETE(
     );
   }
 
-  const { error: deleteError } = await supabaseServer
-    .from('users')
-    .delete()
-    .eq('id', memberIdNum);
+  const { data: deleted, error: deleteError } = await supabaseServer.rpc(
+    'delete_member_account',
+    {
+      p_member_id: memberIdNum,
+      p_expected_email: existing.email,
+      p_admin_email: adminEmail,
+    },
+  );
 
   if (deleteError) {
     const message =
       deleteError.code === '23503'
-        ? '대출/기증 기록이 있는 회원은 삭제할 수 없습니다.'
-        : deleteError.message;
-    return Response.json({ error: message }, { status: 409 });
+        ? '대출·기증 기록 등 연결된 데이터가 있는 회원은 삭제할 수 없습니다.'
+        : '회원과 로그인 계정을 함께 삭제하지 못했습니다. 계정 연결과 DB 설정을 확인해주세요.';
+    return Response.json(
+      { error: message },
+      { status: deleteError.code === '23503' ? 409 : 500 },
+    );
   }
 
-  const authUser = await findAuthUserByEmail(existing.email);
-  if (authUser) {
-    await supabaseServer.auth.admin.deleteUser(authUser.id);
+  if (deleted !== true) {
+    return Response.json(
+      { error: '회원 삭제 결과를 확인하지 못했습니다.' },
+      { status: 500 },
+    );
   }
 
   return Response.json({ ok: true });

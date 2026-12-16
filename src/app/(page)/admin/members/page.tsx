@@ -695,6 +695,7 @@ export default function AdminMembersPage() {
       {isAddMemberOpen && (
         <Modal title="회원 추가" onClose={() => setIsAddMemberOpen(false)}>
           <MemberRegisterForm
+            byAdmin
             disableAutofill
             submitLabel="회원 등록"
             onSuccess={() => {

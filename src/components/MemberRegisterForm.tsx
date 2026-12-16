@@ -3,8 +3,9 @@
 import { useState } from 'react';
 
 import { useMutation } from '@tanstack/react-query';
-import { Eye, EyeOff, Search } from 'lucide-react';
+import { Eye, EyeOff, Search, X } from 'lucide-react';
 
+import ConsentStep from '@/components/ConsentStep';
 import EmailFields from '@/components/EmailFields';
 import ParishSearchModal, {
   SelectedParish,
@@ -15,6 +16,7 @@ import {
   formatBirthdate,
   getDaysInMonth,
 } from '@/lib/birthdate';
+import type { Consent } from '@/lib/consent';
 import { newUserIdError } from '@/lib/userId';
 import { EMAIL_REGEX, formatPhoneNumber, PHONE_REGEX } from '@/lib/validation';
 
@@ -40,12 +42,16 @@ export interface RegisteredMember {
 export default function MemberRegisterForm({
   onSuccess,
   submitLabel = '회원가입',
+  byAdmin = false,
   disableAutofill = false,
 }: {
   onSuccess: (member: RegisteredMember) => void;
   submitLabel?: string;
+  byAdmin?: boolean;
   disableAutofill?: boolean;
 }) {
+  const [consent, setConsent] = useState<Consent>();
+  const [reviewing, setReviewing] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [parish, setParish] = useState<SelectedParish | null>(null);
   const [isParishModalOpen, setIsParishModalOpen] = useState(false);
@@ -64,6 +70,7 @@ export default function MemberRegisterForm({
   const [birthMonth, setBirthMonth] = useState('');
   const [birthDay, setBirthDay] = useState('');
   const [baptismalName, setBaptismalName] = useState('');
+  const hasSensitiveInfo = Boolean(baptismalName.trim() || parish);
 
   const [errors, setErrors] = useState<FormErrors>({});
 
@@ -151,11 +158,13 @@ export default function MemberRegisterForm({
     isPending: isSubmitting,
     error: submitError,
   } = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (consent: Consent) => {
       const res = await fetch('/api/members', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          ...consent,
+          byAdmin,
           name,
           phone,
           email: emailId.trim() && emailDomain.trim() ? email : '',
@@ -174,17 +183,47 @@ export default function MemberRegisterForm({
     onSuccess: (body) => onSuccess({ id: body.id, name: body.name }),
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const nextErrors = validate();
     setErrors(nextErrors);
     if (Object.values(nextErrors).every((message) => !message)) {
-      registerMember();
+      if (consent) registerMember(consent);
     }
   };
 
+  if (reviewing || !consent) {
+    return (
+      <ConsentStep
+        initial={consent}
+        byAdmin={byAdmin}
+        hasSensitiveInfo={hasSensitiveInfo}
+        onContinue={(choice) => {
+          if (!choice.sensitiveConsent) {
+            setBaptismalName('');
+            setParish(null);
+          }
+          setConsent(choice);
+          setReviewing(false);
+        }}
+      />
+    );
+  }
+
   return (
     <>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-serif text-xl text-amber-950">
+          2단계 · 회원정보 입력
+        </h2>
+        <button
+          type="button"
+          disabled={isSubmitting}
+          onClick={() => setReviewing(true)}
+          className="py-2 text-red-900 underline underline-offset-4">
+          동의 항목 변경
+        </button>
+      </div>
       <form
         className="space-y-6"
         autoComplete={disableAutofill ? 'off' : undefined}
@@ -435,40 +474,59 @@ export default function MemberRegisterForm({
           )}
         </div>
 
-        <div>
-          <label className="mb-2 block text-base font-medium text-amber-950">
-            세례명
-          </label>
-          <input
-            type="text"
-            value={baptismalName}
-            onChange={(e) => setBaptismalName(e.target.value)}
-            placeholder="세례명을 입력해주세요"
-            className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-3 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
-          />
-        </div>
+        {consent.sensitiveConsent ? (
+          <>
+            <div>
+              <label className="mb-2 block text-base font-medium text-amber-950">
+                세례명 (선택)
+              </label>
+              <input
+                type="text"
+                value={baptismalName}
+                onChange={(e) => setBaptismalName(e.target.value)}
+                placeholder="세례명을 입력해주세요"
+                className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-3 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
+              />
+            </div>
 
-        <div>
-          <label className="mb-2 block text-base font-medium text-amber-950">
-            본당
-          </label>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              readOnly
-              value={parish?.name ?? ''}
-              placeholder="소속 본당을 검색해주세요"
-              className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-3 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => setIsParishModalOpen(true)}
-              className="flex shrink-0 items-center gap-1 rounded border border-amber-900/20 bg-white/50 px-4 py-3 text-base text-amber-950 hover:bg-amber-50 focus:ring-2 focus:ring-amber-900/30 focus:outline-none">
-              <Search className="h-4 w-4" />
-              검색
-            </button>
-          </div>
-        </div>
+            <div>
+              <label className="mb-2 block text-base font-medium text-amber-950">
+                본당 (선택)
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={parish?.name ?? ''}
+                  placeholder="소속 본당을 검색해주세요"
+                  className="min-w-0 flex-1 rounded border border-amber-900/20 bg-white/50 px-4 py-3 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
+                />
+                {parish && (
+                  <button
+                    type="button"
+                    aria-label="본당 선택 해제"
+                    title="본당 선택 해제"
+                    className="px-2 text-amber-950 hover:text-red-900"
+                    onClick={() => setParish(null)}>
+                    <X className="h-5 w-5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsParishModalOpen(true)}
+                  className="flex shrink-0 items-center gap-1 rounded border border-amber-900/20 bg-white/50 px-4 py-3 text-base text-amber-950 hover:bg-amber-50 focus:ring-2 focus:ring-amber-900/30 focus:outline-none">
+                  <Search className="h-4 w-4" />
+                  검색
+                </button>
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="text-amber-900">
+            세례명과 본당을 입력하려면 ‘동의 항목 변경’에서 민감정보 수집·이용을
+            선택해 주세요.
+          </p>
+        )}
 
         {submitError && (
           <p className="text-center text-base text-red-600">
