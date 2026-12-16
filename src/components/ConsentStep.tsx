@@ -52,11 +52,27 @@ export default function ConsentStep({
           fields.has('clear'),
         );
       }}>
-      <h2 className="font-serif text-xl">
-        {existing
-          ? '이용약관 안내 및 개인정보 동의'
-          : '1단계 · 약관 안내 및 개인정보 동의'}
-      </h2>
+      {existing ? (
+        <header className="space-y-3">
+          <h1 className="font-serif text-2xl">기존 회원님께 안내드립니다</h1>
+          <p>
+            도서관 이용약관과 개인정보 수집·이용 안내가 새로 마련되어 기존
+            회원님께도 동의를 부탁드립니다.
+          </p>
+          <p>
+            <strong className="text-red-900">
+              다시 가입하실 필요는 없습니다.
+            </strong>{' '}
+            아래 필수 항목 두 가지에 동의하시면 기존 계정으로 계속 이용하실 수
+            있습니다. 세례명과 소속 본당 정보 제공에 동의하지 않으셔도 도서를
+            빌리실 수 있습니다.
+          </p>
+        </header>
+      ) : (
+        <h2 className="font-serif text-xl">
+          1단계 · 약관 안내 및 개인정보 동의
+        </h2>
+      )}
       <section className="space-y-3 border-t border-amber-900/15 pt-5">
         <h3 className="font-semibold">책더하기사랑도서관 회원 이용약관</h3>
         <div
