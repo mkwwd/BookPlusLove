@@ -1,13 +1,14 @@
+import { formatPhoneNumber, PHONE_REGEX } from '@/lib/validation';
 import { supabaseServer } from '@/utils/supabase/server';
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const name = typeof body?.name === 'string' ? body.name.trim() : '';
-  const email = typeof body?.email === 'string' ? body.email.trim() : '';
+  const phone = typeof body?.phone === 'string' ? body.phone.trim() : '';
 
-  if (!name || !email) {
+  if (!name || !PHONE_REGEX.test(phone)) {
     return Response.json(
-      { error: '이름과 이메일을 입력해주세요.' },
+      { error: '이름과 휴대폰 번호 11자리를 정확히 입력해주세요.' },
       { status: 400 },
     );
   }
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
     .from('users')
     .select('user_id')
     .eq('name', name)
-    .eq('email', email)
+    .in('phone', [formatPhoneNumber(phone), phone.replaceAll('-', '')])
     .maybeSingle();
 
   if (error || !data) {

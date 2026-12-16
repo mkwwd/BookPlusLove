@@ -11,6 +11,9 @@ export default function Page1Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [userId, setUserId] = useState('');
   const [password, setPassword] = useState('');
+  // Some password managers ignore autocomplete="off" on page load.
+  const [idReady, setIdReady] = useState(false);
+  const [passwordReady, setPasswordReady] = useState(false);
 
   const {
     mutate: login,
@@ -60,13 +63,26 @@ export default function Page1Login() {
             </div>
           </div>
 
-          <form className="space-y-6" onSubmit={handleSubmit} noValidate>
+          <form
+            className="space-y-6"
+            onSubmit={handleSubmit}
+            autoComplete="off"
+            noValidate>
             <div>
-              <label className="mb-2 block text-base font-medium text-amber-950">
+              <label
+                htmlFor="login-id"
+                className="mb-2 block text-base font-medium text-amber-950">
                 아이디
               </label>
               <input
+                id="login-id"
                 type="text"
+                readOnly={!idReady}
+                onPointerDown={() => setIdReady(true)}
+                onFocus={() => setIdReady(true)}
+                autoCapitalize="none"
+                spellCheck={false}
+                autoComplete="off"
                 value={userId}
                 onChange={(e) => setUserId(e.target.value)}
                 placeholder="아이디를 입력해주세요"
@@ -74,12 +90,19 @@ export default function Page1Login() {
               />
             </div>
             <div>
-              <label className="mb-2 block text-base font-medium text-amber-950">
+              <label
+                htmlFor="login-password"
+                className="mb-2 block text-base font-medium text-amber-950">
                 비밀번호
               </label>
               <div className="relative">
                 <input
+                  id="login-password"
                   type={showPassword ? 'text' : 'password'}
+                  readOnly={!passwordReady}
+                  onPointerDown={() => setPasswordReady(true)}
+                  onFocus={() => setPasswordReady(true)}
+                  autoComplete="off"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="비밀번호를 입력해주세요"

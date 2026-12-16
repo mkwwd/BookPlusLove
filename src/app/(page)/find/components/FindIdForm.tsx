@@ -4,17 +4,19 @@ import { useState } from 'react';
 
 import { useMutation } from '@tanstack/react-query';
 
-import EmailFields, { inputClass } from '@/components/EmailFields';
+import { inputClass } from '@/components/EmailFields';
+import { formatPhoneNumber, PHONE_REGEX } from '@/lib/validation';
 
-export default function FindIdForm() {
+export default function FindIdForm({
+  onFound,
+}: {
+  onFound: (id: string) => void;
+}) {
   const [name, setName] = useState('');
-  const [emailId, setEmailId] = useState('');
-  const [emailDomain, setEmailDomain] = useState('');
-  const email = `${emailId}@${emailDomain}`;
+  const [phone, setPhone] = useState('');
 
   const {
     mutate: findUserId,
-    data: foundUserId,
     error,
     isPending,
   } = useMutation({
@@ -22,7 +24,7 @@ export default function FindIdForm() {
       const res = await fetch('/api/users/find-id', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email }),
+        body: JSON.stringify({ name: name.trim(), phone }),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? '조회에 실패했습니다.');
@@ -35,15 +37,21 @@ export default function FindIdForm() {
       className="space-y-6"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!name.trim() || !emailId.trim() || !emailDomain.trim()) return;
-        findUserId();
+        if (isPending || !name.trim()) return;
+        findUserId(undefined, { onSuccess: onFound });
       }}>
       <div>
-        <label className="mb-2 block text-base font-medium text-amber-950">
+        <label
+          htmlFor="find-id-name"
+          className="mb-2 block text-base font-medium text-amber-950">
           이름
         </label>
         <input
+          id="find-id-name"
           type="text"
+          autoCapitalize="none"
+          required
+          autoComplete="name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="이름을 입력해주세요"
@@ -52,25 +60,29 @@ export default function FindIdForm() {
       </div>
 
       <div>
-        <label className="mb-2 block text-base font-medium text-amber-950">
-          이메일
+        <label
+          htmlFor="find-id-phone"
+          className="mb-2 block text-base font-medium text-amber-950">
+          휴대폰 번호
         </label>
-        <EmailFields
-          emailId={emailId}
-          emailDomain={emailDomain}
-          onEmailIdChange={setEmailId}
-          onEmailDomainChange={setEmailDomain}
+        <input
+          id="find-id-phone"
+          type="tel"
+          autoComplete="tel-national"
+          required
+          pattern={PHONE_REGEX.source}
+          title="휴대폰 번호 11자리를 입력해주세요."
+          value={phone}
+          onChange={(e) => setPhone(formatPhoneNumber(e.target.value))}
+          placeholder="010-1234-5678"
+          className={inputClass}
         />
       </div>
 
-      {foundUserId && (
-        <p className="text-center text-base text-amber-950">
-          회원님의 아이디는 <span className="font-medium">{foundUserId}</span>{' '}
-          입니다
-        </p>
-      )}
       {error && (
-        <p className="text-center text-base text-red-600">{error.message}</p>
+        <p role="alert" className="text-center text-base text-red-600">
+          {error.message}
+        </p>
       )}
 
       <button
