@@ -182,6 +182,7 @@ function BorrowerPicker({
       {isMemberModalOpen && (
         <Modal title="회원 등록" onClose={() => setIsMemberModalOpen(false)}>
           <MemberRegisterForm
+            byAdmin
             submitLabel="등록하고 대출자로 선택"
             onSuccess={(member) => {
               handleSelect(member);

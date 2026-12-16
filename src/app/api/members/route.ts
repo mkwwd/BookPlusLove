@@ -1,6 +1,8 @@
+import { CONSENT_VERSION } from '@/lib/consent';
 import { buildSyntheticEmail } from '@/lib/email';
 import { newUserIdError, userIdMatchPattern } from '@/lib/userId';
 import { EMAIL_REGEX, isValidPassword, PHONE_REGEX } from '@/lib/validation';
+import { requireAdmin } from '@/utils/supabase/admin';
 import { supabaseServer } from '@/utils/supabase/server';
 
 export async function POST(request: Request) {
@@ -19,6 +21,29 @@ export async function POST(request: Request) {
   const baptismalName =
     typeof body?.baptismalName === 'string' ? body.baptismalName.trim() : '';
   const parishId = typeof body?.parishId === 'number' ? body.parishId : null;
+
+  if (body?.termsConsent !== true) {
+    return Response.json(
+      { error: '회원 이용약관 동의가 필요합니다.' },
+      { status: 400 },
+    );
+  }
+  if (
+    body.privacyConsent !== true ||
+    body.consentVersion !== CONSENT_VERSION ||
+    typeof body.sensitiveConsent !== 'boolean'
+  ) {
+    return Response.json(
+      { error: '개인정보 수집·이용 동의가 필요합니다.' },
+      { status: 400 },
+    );
+  }
+  if ((baptismalName || parishId !== null) && body.sensitiveConsent !== true) {
+    return Response.json(
+      { error: '민감정보 수집·이용에 동의하거나 세례명과 본당을 비워주세요.' },
+      { status: 400 },
+    );
+  }
 
   if (!name) {
     return Response.json({ error: '이름을 입력해주세요.' }, { status: 400 });
@@ -44,6 +69,10 @@ export async function POST(request: Request) {
       { error: '비밀번호는 8자 이상, 특수문자를 포함해야 합니다.' },
       { status: 400 },
     );
+  }
+  if (body.byAdmin === true) {
+    const { error } = await requireAdmin();
+    if (error) return error;
   }
   const { data: existing, error: lookupError } = await supabaseServer
     .from('users')
@@ -83,20 +112,25 @@ export async function POST(request: Request) {
     return Response.json({ error: message }, { status: 409 });
   }
 
-  const { data: inserted, error: insertError } = await supabaseServer
-    .from('users')
-    .insert({
-      user_id: userId,
-      email,
-      name,
-      phone,
-      birthdate: birthdate || null,
-      address: address || null,
-      baptismal_name: baptismalName || null,
-      parish_id: parishId,
-    })
-    .select('id, name')
-    .single();
+  const { data: memberId, error: insertError } = await supabaseServer.rpc(
+    'record_member_consent',
+    {
+      p_email: email,
+      p_version: CONSENT_VERSION,
+      p_terms: body.termsConsent,
+      p_sensitive: body.sensitiveConsent,
+      p_by_admin: body.byAdmin === true,
+      p_registration: {
+        user_id: userId,
+        name,
+        phone,
+        birthdate: birthdate || null,
+        address: address || null,
+        baptismal_name: baptismalName || null,
+        parish_id: parishId,
+      },
+    },
+  );
 
   if (insertError) {
     await supabaseServer.auth.admin.deleteUser(authData.user.id);
@@ -107,7 +141,7 @@ export async function POST(request: Request) {
   }
 
   return Response.json(
-    { authId: authData.user.id, id: inserted.id, name: inserted.name },
+    { authId: authData.user.id, id: memberId, name },
     { status: 201 },
   );
 }

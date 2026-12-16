@@ -140,17 +140,35 @@ test('login and recovery require the exact stored ID and preserve password case'
 
 test('signup rejects uppercase IDs and blocks a lowercase variant of an existing ID', async () => {
   const { db, calls } = stubMembers();
-  const deps = { '@/utils/supabase/server': { supabaseServer: db } };
+  const deps = {
+    '@/utils/supabase/server': { supabaseServer: db },
+    '@/utils/supabase/admin': { requireAdmin: () => assert.fail('self signup') },
+  };
+  const { CONSENT_VERSION } = load('src/lib/consent.ts');
   const register = load('src/app/api/members/route.ts', deps);
   const available = load('src/app/api/users/check-user-id/route.ts', deps);
-  const body = (userId) => ({
+  const body = (userId, overrides = {}) => ({
     json: async () => ({
+      termsConsent: true,
+      privacyConsent: true,
+      sensitiveConsent: false,
+      consentVersion: CONSENT_VERSION,
+      ...overrides,
       name: 'Reader',
       phone: '010-1234-5678',
       userId,
       password: 'Test12345!',
     }),
   });
+  for (const overrides of [
+    { termsConsent: false },
+    { privacyConsent: false },
+    { consentVersion: 'outdated' },
+    { baptismalName: 'test' },
+    { parishId: 1 },
+  ]) {
+    assert.equal((await register.POST(body('bookuser', overrides))).status, 400);
+  }
   assert.equal((await register.POST(body('NewReader'))).status, 400);
   assert.equal((await register.POST(body('bookuser'))).status, 409);
   assert.deepEqual(calls, []);

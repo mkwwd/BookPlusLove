@@ -1,6 +1,8 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
+import { memberConsent } from './consent';
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
@@ -37,6 +39,24 @@ export async function updateSession(request: NextRequest) {
   // still has an older session cookie — that page gates itself on the
   // PASSWORD_RECOVERY auth event instead.
   const AUTH_ONLY_PATHS = ['/login', '/register', '/find'];
+  const path = request.nextUrl.pathname;
+  if (
+    user?.email &&
+    !['/consent', '/privacy', '/reset-password'].includes(path)
+  ) {
+    const status = await memberConsent(user.email);
+    if (!status?.agreed) {
+      const response = path.startsWith('/api/')
+        ? NextResponse.json(
+            { error: '개인정보 동의가 필요합니다.' },
+            { status: 403 },
+          )
+        : NextResponse.redirect(new URL('/consent', request.url));
+      for (const cookie of supabaseResponse.cookies.getAll())
+        response.cookies.set(cookie);
+      return response;
+    }
+  }
   if (user && AUTH_ONLY_PATHS.includes(request.nextUrl.pathname)) {
     const redirectResponse = NextResponse.redirect(new URL('/', request.url));
     supabaseResponse.cookies.getAll().forEach((cookie) => {
