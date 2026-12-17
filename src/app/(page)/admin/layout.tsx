@@ -1,8 +1,7 @@
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 
-import { supabaseServer } from '@/utils/supabase/server';
-import { createSessionClient } from '@/utils/supabase/session';
+import { pageAccess } from '@/utils/supabase/admin';
 
 import AdminNav from './AdminNav';
 
@@ -13,22 +12,10 @@ export default async function AdminLayout({
 }) {
   await connection();
 
-  const supabase = await createSessionClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user?.email) {
-    redirect('/login');
-  }
-
-  const { data } = await supabaseServer
-    .from('users')
-    .select('role')
-    .ilike('email', user.email)
-    .maybeSingle();
-
-  if (data?.role !== 'ADMIN') {
+  const access = await pageAccess();
+  if (!access) redirect('/login');
+  if (!access.agreed) redirect('/consent');
+  if (!access.isAdmin) {
     redirect('/');
   }
 

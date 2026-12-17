@@ -9,7 +9,7 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     '/((?!api|_next/static|_next/image|.*\\.png$).*)',
-    '/api/admin/:path*',
+    // Admin handlers verify session, consent and role together via requireAdmin().
     '/api/mypage/:path*',
   ],
 };
