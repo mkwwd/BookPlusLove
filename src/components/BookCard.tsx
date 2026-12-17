@@ -15,10 +15,12 @@ export function BookShape({
   children,
   coverUrl,
   title = '도서',
+  loading = 'eager',
 }: {
   children?: ReactNode;
   coverUrl?: string | null;
   title?: string;
+  loading?: 'lazy' | 'eager';
 }) {
   const [coverSize, setCoverSize] = useState<{
     url: string;
@@ -71,6 +73,8 @@ export function BookShape({
                 ref={measureCover}
                 onLoad={(event) => measureCover(event.currentTarget)}
                 src={coverUrl}
+                loading={loading}
+                decoding="async"
                 alt={`${title} 표지`}
                 className="h-full w-full object-contain"
               />
@@ -120,9 +124,10 @@ function BookMeta({
 export function BookCard({ book }: { book: BookCardData }) {
   return (
     <Link
+      prefetch={false}
       href={`/books/${book.id}?from=home`}
       className="flex flex-col items-center text-center">
-      <BookShape coverUrl={book.coverUrl} title={book.title}>
+      <BookShape loading="lazy" coverUrl={book.coverUrl} title={book.title}>
         <div className="h-full w-full bg-gradient-to-br from-amber-950 to-amber-950" />
       </BookShape>
 
