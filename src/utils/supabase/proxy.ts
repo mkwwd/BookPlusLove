@@ -1,10 +1,10 @@
-import { createServerClient } from '@supabase/ssr';
+import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
-import { memberConsent } from './consent';
+import { memberAccess } from './consent';
 
 export async function updateSession(request: NextRequest) {
-  let supabaseResponse = NextResponse.next({ request });
+  const updates: { name: string; value: string; options: CookieOptions }[] = [];
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -18,10 +18,7 @@ export async function updateSession(request: NextRequest) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value),
           );
-          supabaseResponse = NextResponse.next({ request });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options),
-          );
+          updates.push(...cookiesToSet);
         },
       },
     },
@@ -40,30 +37,32 @@ export async function updateSession(request: NextRequest) {
   // PASSWORD_RECOVERY auth event instead.
   const AUTH_ONLY_PATHS = ['/login', '/register', '/find'];
   const path = request.nextUrl.pathname;
+  const status = user?.email ? await memberAccess(user.email) : null;
+  let response: NextResponse;
   if (
     user?.email &&
+    !status?.agreed &&
     !['/consent', '/privacy', '/reset-password'].includes(path)
   ) {
-    const status = await memberConsent(user.email);
-    if (!status?.agreed) {
-      const response = path.startsWith('/api/')
-        ? NextResponse.json(
-            { error: '개인정보 동의가 필요합니다.' },
-            { status: 403 },
-          )
-        : NextResponse.redirect(new URL('/consent', request.url));
-      for (const cookie of supabaseResponse.cookies.getAll())
-        response.cookies.set(cookie);
-      return response;
-    }
-  }
-  if (user && AUTH_ONLY_PATHS.includes(request.nextUrl.pathname)) {
-    const redirectResponse = NextResponse.redirect(new URL('/', request.url));
-    supabaseResponse.cookies.getAll().forEach((cookie) => {
-      redirectResponse.cookies.set(cookie);
-    });
-    return redirectResponse;
+    response = path.startsWith('/api/')
+      ? NextResponse.json(
+          { error: '개인정보 동의가 필요합니다.' },
+          { status: 403 },
+        )
+      : NextResponse.redirect(new URL('/consent', request.url));
+  } else if (user && AUTH_ONLY_PATHS.includes(path)) {
+    response = NextResponse.redirect(new URL('/', request.url));
+  } else {
+    // Overwrite any incoming value. This is for navigation display, never authorization.
+    const headers = new Headers(request.headers);
+    headers.set(
+      'x-library-navigation',
+      !user ? 'guest' : status?.isAdmin ? 'admin' : 'member',
+    );
+    response = NextResponse.next({ request: { headers } });
   }
 
-  return supabaseResponse;
+  for (const { name, value, options } of updates)
+    response.cookies.set(name, value, options);
+  return response;
 }

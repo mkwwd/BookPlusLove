@@ -7,6 +7,50 @@ import { supabaseServer } from '@/utils/supabase/server';
 
 const VALID_STATUSES = ['대여가능', '대여중', '분실', '폐기'];
 
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ copyId: string }> },
+) {
+  const { error: authError } = await requireAdmin();
+  if (authError) return authError;
+
+  const id = Number((await params).copyId);
+  if (!Number.isSafeInteger(id) || id < 0)
+    return Response.json({ error: '잘못된 요청입니다.' }, { status: 400 });
+
+  const { data, error } = await supabaseServer
+    .from('book_copies')
+    .select(
+      `copyId:id, regNo:reg_no, status, donorName:donor_name, donorUserId:donor_user_id,
+      books(bookId:id, isbn, title, author, publisher, coverUrl:cover_url, description,
+        volume, seriesTitle:series_title, page, price, pubDate:pub_date, authorCode:author_code,
+        categoryCode:category_code, isRecommended:is_recommended, aladinItemId:aladin_item_id,
+        book_categories(main_code))`,
+    )
+    .eq('id', id)
+    .maybeSingle();
+  if (error) return Response.json({ error: error.message }, { status: 500 });
+  const book = Array.isArray(data?.books) ? data.books[0] : data?.books;
+  if (!data || !book)
+    return Response.json(
+      { error: '해당 도서를 찾을 수 없습니다.' },
+      { status: 404 },
+    );
+  const { book_categories, ...fields } = book;
+  const category = Array.isArray(book_categories)
+    ? book_categories[0]
+    : book_categories;
+  return Response.json({
+    copyId: data.copyId,
+    regNo: data.regNo,
+    status: data.status,
+    donorName: data.donorName,
+    donorUserId: data.donorUserId,
+    ...fields,
+    categoryMain: category?.main_code ?? null,
+  });
+}
+
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ copyId: string }> },

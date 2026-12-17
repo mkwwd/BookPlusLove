@@ -26,40 +26,38 @@ export interface BookSearchResultData {
   copies: BookSearchResultCopy[];
 }
 
-function BookThumbnail({
-  title,
-  coverUrl,
-}: {
-  title: string;
-  coverUrl: string | null;
-}) {
-  return (
-    <BookShape coverUrl={coverUrl} title={title}>
-      <div className="h-full w-full bg-gradient-to-br from-amber-950 to-amber-950" />
-    </BookShape>
-  );
-}
-
 export function BookSearchResultRow({
   book,
-  searchQuery = '',
+  searchQuery,
+  page,
+  eager,
 }: {
   book: BookSearchResultData;
-  searchQuery?: string;
+  searchQuery: string;
+  page: number;
+  eager: boolean;
 }) {
-  const detailHref = `/books/${book.id}?from=search&q=${encodeURIComponent(searchQuery)}`;
+  const detailHref = `/books/${book.id}?from=search&q=${encodeURIComponent(searchQuery)}&page=${page}`;
   const publicationDate = formatPublicationDate(book.pubDate);
   const callNumber = buildCallNumber(book.categoryCode, book.authorCode);
 
   return (
     <article className="flex flex-col gap-6 p-6 sm:flex-row sm:gap-8 sm:p-8">
-      <Link href={detailHref} className="mx-auto w-24 shrink-0 sm:mx-0">
-        <BookThumbnail title={book.title} coverUrl={book.coverUrl} />
+      <Link
+        prefetch={false}
+        href={detailHref}
+        className="mx-auto w-24 shrink-0 sm:mx-0">
+        <BookShape
+          title={book.title}
+          coverUrl={book.coverUrl}
+          loading={eager ? 'eager' : 'lazy'}>
+          <div className="h-full w-full bg-amber-950" />
+        </BookShape>
       </Link>
 
       <div className="min-w-0 flex-1">
         <h2 className="text-2xl leading-tight font-bold break-keep text-red-900 sm:text-3xl">
-          <Link href={detailHref} className="hover:underline">
+          <Link prefetch={false} href={detailHref} className="hover:underline">
             {book.title}
           </Link>
         </h2>

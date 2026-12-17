@@ -20,6 +20,7 @@ import IsbnCompareModal, {
   type IsbnLookupResponse,
   type LookupFieldKey,
 } from '@/components/IsbnCompareModal';
+import { ListSkeleton } from '@/components/LoadingSkeleton';
 import Modal from '@/components/Modal';
 import { useHorizontalWheel } from '@/hooks/useHorizontalWheel';
 import { generateAuthorCode } from '@/lib/authorCode';
@@ -63,24 +64,26 @@ export interface BookRow {
   regNo: string;
   status: string;
   donorName: string | null;
-  donorUserId: number | null;
   isbn: string | null;
   title: string;
   author: string | null;
   publisher: string | null;
   coverUrl: string | null;
-  description: string | null;
-  volume: string | null;
-  seriesTitle: string | null;
   page: string | null;
   price: string | null;
   pubDate: string | null;
   authorCode: string | null;
   isRecommended: boolean;
-  aladinItemId: number | null;
   categoryCode: string | null;
-  categoryMain: string | null;
-  categoryLabel: string | null;
+  categoryMain?: string | null;
+}
+
+interface EditableBook extends BookRow {
+  donorUserId: number | null;
+  description: string | null;
+  volume: string | null;
+  seriesTitle: string | null;
+  aladinItemId: number | null;
 }
 
 interface BookListResponse {
@@ -105,21 +108,77 @@ async function updateRecommendation(values: {
   }
 }
 
+function useBookCategories() {
+  return useQuery({
+    queryKey: ['book-categories'],
+    staleTime: 30_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('book_categories')
+        .select('code, label, main_code, book_category_groups(label)')
+        .order('code');
+      if (error) throw error;
+      return data.map((row) => ({
+        ...row,
+        main_label: categoryGroupLabel(row),
+      })) as BookCategory[];
+    },
+  });
+}
+
+interface EditOptions {
+  onSaved: () => void;
+  onRecommendationChanged?: () => void;
+  onDelete?: () => void;
+  isDeleting?: boolean;
+}
+
 export function EditBookForm({
+  copyId,
+  ...options
+}: EditOptions & { copyId: number }) {
+  const categories = useBookCategories();
+  const { data, error, refetch } = useQuery({
+    queryKey: ['admin-book-edit', copyId],
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    queryFn: async ({ signal }): Promise<EditableBook> => {
+      const res = await fetch(`/api/admin/books/${copyId}`, { signal });
+      if (!res.ok) throw new Error('도서 정보를 불러오지 못했습니다.');
+      return res.json();
+    },
+  });
+  if (error || categories.error)
+    return (
+      <div role="alert">
+        도서 또는 분류 정보를 불러오지 못했습니다.{' '}
+        <button
+          type="button"
+          onClick={() => void (error ? refetch() : categories.refetch())}>
+          다시 시도
+        </button>
+      </div>
+    );
+  if (!data || !categories.data)
+    return <p role="status">도서 정보를 불러오는 중...</p>;
+  return (
+    <LoadedEditBookForm
+      categories={categories.data}
+      key={copyId}
+      book={data}
+      {...options}
+    />
+  );
+}
+
+function LoadedEditBookForm({
   book,
   categories,
   onSaved,
   onRecommendationChanged,
   onDelete,
   isDeleting = false,
-}: {
-  book: BookRow;
-  categories: BookCategory[];
-  onSaved: () => void;
-  onRecommendationChanged?: () => void;
-  onDelete?: () => void;
-  isDeleting?: boolean;
-}) {
+}: EditOptions & { book: EditableBook; categories: BookCategory[] }) {
   const [title, setTitle] = useState(book.title);
   const [isbn, setIsbn] = useState(book.isbn ?? '');
   const [author, setAuthor] = useState(book.author ?? '');
@@ -749,30 +808,22 @@ export default function BookManagementList({
     },
   });
 
-  const { data: categories = [] } = useQuery({
-    queryKey: ['book-categories'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('book_categories')
-        .select('code, label, main_code, book_category_groups(label)')
-        .order('code');
-      if (error) throw error;
-      return data.map((row) => ({
-        ...row,
-        main_label: categoryGroupLabel(row),
-      })) as BookCategory[];
-    },
-  });
+  const categoryQuery = useBookCategories();
+  const categories = categoryQuery.data ?? [];
 
   const books = data?.books ?? [];
   const totalPages = data
     ? Math.max(1, Math.ceil(data.total / data.pageSize))
     : 1;
   const safePage = data?.page ?? currentPage;
-  const labelBooks = Array.from(
-    selectedCopies.values(),
-    (copy) => books.find((book) => book.copyId === copy.copyId) ?? copy,
-  );
+  const labelBooks = Array.from(selectedCopies.values(), (copy) => {
+    const row = books.find((book) => book.copyId === copy.copyId) ?? copy;
+    return {
+      ...row,
+      categoryMain:
+        categories.find((c) => c.code === row.categoryCode)?.main_code ?? null,
+    };
+  });
   return (
     <div className="space-y-6">
       {deleteError && (
@@ -895,10 +946,8 @@ export default function BookManagementList({
             <tbody className="divide-y divide-amber-900/10">
               {isLoading ? (
                 <tr>
-                  <td
-                    colSpan={5}
-                    className="px-5 py-8 text-center text-amber-900/50">
-                    불러오는 중...
+                  <td colSpan={5} className="px-5">
+                    <ListSkeleton />
                   </td>
                 </tr>
               ) : listError && !data ? (
@@ -1000,10 +1049,8 @@ export default function BookManagementList({
               <tbody className="divide-y divide-amber-900/10">
                 {isLoading ? (
                   <tr>
-                    <td
-                      colSpan={15}
-                      className="px-5 py-8 text-center text-amber-900/50">
-                      불러오는 중...
+                    <td colSpan={15} className="px-5">
+                      <ListSkeleton />
                     </td>
                   </tr>
                 ) : listError && !data ? (
@@ -1249,7 +1296,18 @@ export default function BookManagementList({
         </div>
       )}
 
-      {labelStep === 'print' && (
+      {labelStep === 'print' && !categoryQuery.data && (
+        <Modal title="라벨 인쇄" onClose={() => setLabelStep('selection')}>
+          {categoryQuery.error ? (
+            <button type="button" onClick={() => void categoryQuery.refetch()}>
+              분류 정보 다시 불러오기
+            </button>
+          ) : (
+            '분류 정보를 불러오는 중...'
+          )}
+        </Modal>
+      )}
+      {labelStep === 'print' && categoryQuery.data && (
         <BookLabelPrint
           books={labelBooks}
           onClose={() => setLabelStep('selection')}
@@ -1258,8 +1316,7 @@ export default function BookManagementList({
       {editingBook && (
         <Modal title="도서 정보 수정" onClose={() => setEditingBook(null)}>
           <EditBookForm
-            book={editingBook}
-            categories={categories}
+            copyId={editingBook.copyId}
             onRecommendationChanged={() => {
               void queryClient.invalidateQueries({ queryKey: ['admin-books'] });
             }}
