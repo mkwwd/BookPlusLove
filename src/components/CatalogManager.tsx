@@ -105,10 +105,13 @@ export default function CatalogManager(props: Props) {
   });
 
   const list = useQuery<Entry[]>({
-    queryKey: [`admin-${kind}`],
+    queryKey: group ? ['admin-categories', group.code] : [`admin-${kind}`],
+    staleTime: isParish ? 0 : 30_000,
     queryFn: async () => {
       if (isGroup) return fetchCategoryGroups();
-      const body = await requestJson(endpoint);
+      const body = await requestJson(
+        group ? `${endpoint}?group=${group.code}` : endpoint,
+      );
       return isParish
         ? (body.items as ParishRow[]).map((row) => ({
             key: String(row.id),

@@ -1,7 +1,3 @@
-import {
-  categoryGroupLabel,
-  type CategoryGroupRelation,
-} from '@/lib/bookCategory';
 import { normalizePublicationDate } from '@/lib/publicationDate';
 import { isValidRegNo } from '@/lib/regNo';
 import { requireAdmin } from '@/utils/supabase/admin';
@@ -34,11 +30,6 @@ interface FailedItem {
   error: string;
 }
 
-interface BookCategoryRow extends CategoryGroupRelation {
-  label: string;
-  main_code: string;
-}
-
 interface BookRow {
   id: number;
   isbn: string | null;
@@ -46,17 +37,12 @@ interface BookRow {
   author: string | null;
   publisher: string | null;
   cover_url: string | null;
-  description: string | null;
-  volume: string | null;
-  series_title: string | null;
   page: string | null;
   price: string | null;
   pub_date: string | null;
   author_code: string | null;
   category_code: string | null;
   is_recommended: boolean;
-  aladin_item_id: number | null;
-  book_categories: BookCategoryRow | BookCategoryRow[] | null;
 }
 
 interface BookCopyRow {
@@ -64,7 +50,6 @@ interface BookCopyRow {
   reg_no: string;
   status: string;
   donor_name: string | null;
-  donor_user_id: number | null;
   books: BookRow | BookRow[] | null;
 }
 
@@ -101,12 +86,11 @@ export async function GET(request: Request) {
   }
 
   // Separate the matching embed so a registration-number match retains all book metadata.
-  const query = (head: boolean) => {
+  const query = (page: number) => {
     let result = supabaseServer.from('book_copies').select(
-      `id, reg_no, status, donor_name, donor_user_id,
-        books${recommended || categoryCode ? '!inner' : ''}(id, isbn, title, author, publisher, cover_url, description, volume, series_title, page, price, pub_date, author_code, category_code, is_recommended, aladin_item_id,
-          book_categories(label, main_code, book_category_groups(label)))${search ? ', matched_books:books()' : ''}`,
-      head ? { count: 'exact', head: true } : undefined,
+      `id, reg_no, status, donor_name,
+        books${recommended || categoryCode ? '!inner' : ''}(id, isbn, title, author, publisher, cover_url, page, price, pub_date, author_code, category_code, is_recommended)${search ? ', matched_books:books()' : ''}`,
+      { count: 'exact' },
     );
     if (recommended) result = result.eq('books.is_recommended', true);
     if (categoryCode === 'none') {
@@ -125,81 +109,68 @@ export async function GET(request: Request) {
         })
         .or(`reg_no.imatch.${pattern},matched_books.not.is.null`);
     }
-    return result;
+    const offset = (page - 1) * PAGE_SIZE;
+    let listQuery = result;
+    if (sort === 'category') {
+      // Order the copies by their related book, not just the embedded object.
+      listQuery = listQuery
+        .order('books(category_code)', { ascending: true, nullsFirst: false })
+        .order('books(author_code)', { ascending: true, nullsFirst: false });
+    } else if (sort === 'title') {
+      listQuery = listQuery.order('books(title)', {
+        ascending: true,
+        nullsFirst: false,
+      });
+    }
+    listQuery =
+      sort === 'latest'
+        ? listQuery.order('id', { ascending: false })
+        : listQuery
+            .order('reg_no', { ascending: true, nullsFirst: false })
+            .order('id', { ascending: true });
+    return listQuery
+      .range(offset, offset + PAGE_SIZE - 1)
+      .returns<BookCopyRow[]>();
   };
 
-  // Count without downloading rows, then clamp pages after deletion/filter changes.
-  const { count, error: countError } = await query(true);
-  if (countError)
-    return Response.json({ error: countError.message }, { status: 500 });
-  const total = count ?? 0;
-  const page = Math.min(
-    requestedPage,
-    Math.max(1, Math.ceil(total / PAGE_SIZE)),
-  );
-  if (total === 0)
-    return Response.json({ books: [], total, page, pageSize: PAGE_SIZE });
-
-  const offset = (page - 1) * PAGE_SIZE;
-  let listQuery = query(false);
-  if (sort === 'category') {
-    // Order the copies by their related book, not just the embedded object.
-    listQuery = listQuery
-      .order('books(category_code)', { ascending: true, nullsFirst: false })
-      .order('books(author_code)', { ascending: true, nullsFirst: false });
-  } else if (sort === 'title') {
-    listQuery = listQuery.order('books(title)', {
-      ascending: true,
-      nullsFirst: false,
-    });
+  let page = requestedPage;
+  let result = await query(page);
+  // PostgREST returns 416 for an offset past the last row after a deletion.
+  if (
+    page > 1 &&
+    (result.status === 416 || (!result.error && !result.data?.length))
+  ) {
+    const first = await query(1);
+    if (first.error)
+      return Response.json({ error: first.error.message }, { status: 500 });
+    page = Math.max(1, Math.ceil((first.count ?? 0) / PAGE_SIZE));
+    result = page === 1 ? first : await query(page);
   }
-  listQuery =
-    sort === 'latest'
-      ? listQuery.order('id', { ascending: false })
-      : listQuery
-          .order('reg_no', { ascending: true, nullsFirst: false })
-          .order('id', { ascending: true });
-  const { data, error: listError } = await listQuery
-    .range(offset, offset + PAGE_SIZE - 1)
-    .returns<BookCopyRow[]>();
+  const { data, error: listError, count } = result;
+  const total = count ?? 0;
   if (listError) {
     return Response.json({ error: listError.message }, { status: 500 });
   }
 
   const books = (data ?? []).map((row) => {
     const book = Array.isArray(row.books) ? row.books[0] : row.books;
-    const category = book?.book_categories
-      ? Array.isArray(book.book_categories)
-        ? book.book_categories[0]
-        : book.book_categories
-      : null;
-
     return {
       copyId: row.id,
       bookId: book?.id ?? null,
       regNo: row.reg_no,
       status: row.status,
       donorName: row.donor_name,
-      donorUserId: row.donor_user_id,
       isbn: book?.isbn ?? null,
       title: book?.title ?? '(제목 없음)',
       author: book?.author ?? null,
       publisher: book?.publisher ?? null,
       coverUrl: book?.cover_url ?? null,
-      description: book?.description ?? null,
-      volume: book?.volume ?? null,
-      seriesTitle: book?.series_title ?? null,
       page: book?.page ?? null,
       price: book?.price ?? null,
       pubDate: book?.pub_date ?? null,
       authorCode: book?.author_code ?? null,
       isRecommended: book?.is_recommended ?? false,
-      aladinItemId: book?.aladin_item_id ?? null,
       categoryCode: book?.category_code ?? null,
-      categoryMain: category?.main_code ?? null,
-      categoryLabel: category
-        ? `${categoryGroupLabel(category)} > ${category.label}`
-        : null,
     };
   });
 

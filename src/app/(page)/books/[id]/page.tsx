@@ -14,7 +14,7 @@ import {
   LIBRARY_NAME,
 } from '@/lib/bookCopy';
 import { formatKoreanPublicationDate } from '@/lib/publicationDate';
-import { requireAdmin } from '@/utils/supabase/admin';
+import { pageAccess } from '@/utils/supabase/admin';
 import { supabaseServer } from '@/utils/supabase/server';
 
 interface BookCategoryRow extends CategoryGroupRelation {
@@ -26,8 +26,6 @@ interface BookCopyRow {
   id: number;
   reg_no: string;
   status: string;
-  donor_name?: string | null;
-  donor_user_id?: number | null;
 }
 
 interface BookRow {
@@ -38,15 +36,12 @@ interface BookRow {
   publisher: string | null;
   cover_url: string | null;
   description: string | null;
-  volume: string | null;
-  series_title: string | null;
   page: string | null;
   price: string | null;
   pub_date: string | null;
   category_code: string | null;
   author_code: string | null;
   aladin_item_id: number | null;
-  is_recommended: boolean;
   book_categories: BookCategoryRow | BookCategoryRow[] | null;
   book_copies: BookCopyRow[] | null;
 }
@@ -59,30 +54,23 @@ interface BookDetail {
   publisher: string | null;
   coverUrl: string | null;
   description: string | null;
-  volume: string | null;
-  seriesTitle: string | null;
   page: string | null;
   price: string | null;
   pubDate: string | null;
   categoryCode: string | null;
   authorCode: string | null;
   categoryLabel: string | null;
-  categoryMain: string | null;
-  isRecommended: boolean;
   aladinItemId: number | null;
   copies: BookCopyRow[];
 }
 
-async function getBook(
-  id: number,
-  isAdmin: boolean,
-): Promise<BookDetail | null> {
+async function getBook(id: number): Promise<BookDetail | null> {
   const { data } = await supabaseServer
     .from('books')
     .select(
-      `id, isbn, title, author, publisher, cover_url, description, volume, series_title, page, price, pub_date, category_code, author_code, aladin_item_id, is_recommended,
+      `id, isbn, title, author, publisher, cover_url, description, page, price, pub_date, category_code, author_code, aladin_item_id,
       book_categories(label, main_code, book_category_groups(label)),
-      book_copies(id, reg_no, status${isAdmin ? ', donor_name, donor_user_id' : ''})`,
+      book_copies(id, reg_no, status)`,
     )
     .eq('id', id)
     .maybeSingle<BookRow>();
@@ -103,8 +91,6 @@ async function getBook(
     publisher: data.publisher,
     coverUrl: data.cover_url,
     description: data.description,
-    volume: data.volume,
-    seriesTitle: data.series_title,
     page: data.page,
     price: data.price,
     pubDate: data.pub_date,
@@ -114,8 +100,6 @@ async function getBook(
       ? `${categoryGroupLabel(category)} > ${category.label}`
       : null,
     aladinItemId: data.aladin_item_id,
-    categoryMain: category?.main_code ?? null,
-    isRecommended: data.is_recommended,
     copies: data.book_copies ?? [],
   };
 }
@@ -125,7 +109,11 @@ export default async function BookDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ from?: string | string[]; q?: string | string[] }>;
+  searchParams: Promise<{
+    from?: string | string[];
+    q?: string | string[];
+    page?: string | string[];
+  }>;
 }) {
   const { id } = await params;
   const bookId = Number(id);
@@ -134,14 +122,16 @@ export default async function BookDetailPage({
     notFound();
   }
 
-  const isAdmin = !(await requireAdmin()).error;
-  const book = await getBook(bookId, isAdmin);
+  const [book, access] = await Promise.all([getBook(bookId), pageAccess()]);
   if (!book) {
     notFound();
   }
 
-  const { from, q } = await searchParams;
+  const { from, q, page } = await searchParams;
   const searchQuery = from === 'search' && typeof q === 'string' ? q : '';
+  const searchParamsBack = new URLSearchParams({ q: searchQuery });
+  if (typeof page === 'string' && /^[1-9]\d{0,6}$/.test(page))
+    searchParamsBack.set('page', page);
   const mypageHref =
     from === 'mypage-history'
       ? '/mypage?view=history'
@@ -157,7 +147,7 @@ export default async function BookDetailPage({
     (from === 'home'
       ? '/'
       : searchQuery
-        ? `/books?${new URLSearchParams({ q: searchQuery })}`
+        ? `/books?${searchParamsBack}`
         : '/books');
   const returnLabel = mypageHref
     ? '마이페이지로'
@@ -180,33 +170,14 @@ export default async function BookDetailPage({
             ← {returnLabel}
           </Link>
           <div className="flex flex-wrap items-start justify-end gap-2">
-            <BookFavorite bookId={book.id} />
-            {isAdmin && (
+            {access?.agreed && (
+              <BookFavorite bookId={book.id} memberId={access.memberId} />
+            )}
+            {access?.agreed && access.isAdmin && (
               <BookDetailEditor
                 books={book.copies.map((copy) => ({
                   copyId: copy.id,
-                  bookId: book.id,
                   regNo: copy.reg_no,
-                  status: copy.status,
-                  donorName: copy.donor_name ?? null,
-                  donorUserId: copy.donor_user_id ?? null,
-                  isbn: book.isbn,
-                  title: book.title,
-                  author: book.author,
-                  publisher: book.publisher,
-                  coverUrl: book.coverUrl,
-                  description: book.description,
-                  volume: book.volume,
-                  seriesTitle: book.seriesTitle,
-                  page: book.page,
-                  price: book.price,
-                  pubDate: book.pubDate,
-                  authorCode: book.authorCode,
-                  isRecommended: book.isRecommended,
-                  aladinItemId: book.aladinItemId,
-                  categoryCode: book.categoryCode,
-                  categoryMain: book.categoryMain,
-                  categoryLabel: book.categoryLabel,
                 }))}
               />
             )}
