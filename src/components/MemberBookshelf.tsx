@@ -134,15 +134,16 @@ function HistoryDialog({
 
 export default function MemberBookshelf({
   history,
+  total,
 }: {
   history: ReturnedBook[];
+  total: number;
 }) {
   const [mode, setMode] = useState<'shelf' | 'list'>('shelf');
   const [selected, setSelected] = useState<{
     item: ReturnedBook;
     source: DOMRect | null;
   } | null>(null);
-  const [visible, setVisible] = useState(12);
 
   return (
     <section aria-labelledby="member-history-heading">
@@ -155,7 +156,7 @@ export default function MemberBookshelf({
           </h2>
           {history.length > 0 && (
             <p className="mt-1 text-sm text-amber-800">
-              반납한 도서 {history.length.toLocaleString('ko-KR')}종
+              반납 기록 {total.toLocaleString('ko-KR')}건
             </p>
           )}
         </div>
@@ -195,7 +196,7 @@ export default function MemberBookshelf({
               ? styles.shelf
               : 'divide-y divide-amber-900/10 border-y border-amber-900/15 bg-white/65'
           }>
-          {history.slice(0, visible).map((item) => {
+          {history.map((item) => {
             const title = item.book?.title ?? missingTitle;
             const count = item.records.length;
             return (
@@ -216,7 +217,10 @@ export default function MemberBookshelf({
                       data-shelf-cover
                       aria-hidden="true"
                       className={styles.art}>
-                      <BookShape coverUrl={item.book?.coverUrl} title={title}>
+                      <BookShape
+                        loading="lazy"
+                        coverUrl={item.book?.coverUrl}
+                        title={title}>
                         <span className="block h-full w-full bg-amber-950" />
                       </BookShape>
                     </div>
@@ -269,14 +273,6 @@ export default function MemberBookshelf({
             );
           })}
         </ul>
-      )}
-      {visible < history.length && (
-        <button
-          type="button"
-          className="mx-auto mt-4 block min-h-11 rounded border border-amber-900/25 bg-white px-4 text-sm text-amber-950 hover:bg-amber-50"
-          onClick={() => setVisible((count) => count + 12)}>
-          더 보기
-        </button>
       )}
       {selected && (
         <HistoryDialog

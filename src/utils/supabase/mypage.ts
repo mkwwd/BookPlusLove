@@ -1,5 +1,7 @@
 import { isSyntheticEmail } from '@/lib/email';
 import {
+  MEMBER_PAGE_SIZE,
+  organizeLoans,
   type MemberBook,
   type MemberDonation,
   type MemberLoan,
@@ -16,6 +18,7 @@ type MemberRow = {
   email: string;
   phone: string | null;
   parish_id: number | null;
+  parishes: Relation<{ parishname: string }>;
 };
 
 type BookRow = {
@@ -55,7 +58,7 @@ export async function currentMember() {
   if (!user?.email) return null;
   const { data, error } = await supabaseServer
     .from('users')
-    .select('id, name, user_id, email, phone, parish_id')
+    .select('id, name, user_id, email, phone, parish_id, parishes(parishname)')
     .eq('email', user.email.toLowerCase())
     .maybeSingle<MemberRow>();
   if (error) throw error;
@@ -82,7 +85,20 @@ async function readAll<T>(
   }
 }
 
-export async function memberLoans(memberId: number): Promise<MemberLoan[]> {
+function toLoan(row: LoanRow): MemberLoan {
+  const copy = related(row.book_copies);
+  const book = related(copy?.books ?? null);
+  return {
+    id: row.id,
+    book: book ? toBook(book) : null,
+    regNo: copy?.reg_no ?? null,
+    loanedAt: row.loaned_at,
+    dueAt: row.due_at,
+    returnedAt: row.returned_at,
+  };
+}
+
+export async function activeLoans(memberId: number): Promise<MemberLoan[]> {
   const rows = await readAll((from, to) =>
     supabaseServer
       .from('loans')
@@ -90,64 +106,117 @@ export async function memberLoans(memberId: number): Promise<MemberLoan[]> {
         'id, loaned_at, due_at, returned_at, book_copies(reg_no, books(id, title, author, cover_url))',
       )
       .eq('user_id', memberId)
+      .is('returned_at', null)
       .order('id', { ascending: false })
       .range(from, to)
       .returns<LoanRow[]>(),
   );
-  return rows.map((row) => {
-    const copy = related(row.book_copies);
-    const book = related(copy?.books ?? null);
-    return {
-      id: row.id,
-      book: book ? toBook(book) : null,
-      regNo: copy?.reg_no ?? null,
-      loanedAt: row.loaned_at,
-      dueAt: row.due_at,
-      returnedAt: row.returned_at,
-    };
-  });
+  return rows.map(toLoan);
 }
 
-export async function memberFavorites(memberId: number): Promise<MemberBook[]> {
-  const rows = await readAll((from, to) =>
-    supabaseServer
-      .from('book_favorites')
-      .select('books(id, title, author, cover_url)')
-      .eq('user_id', memberId)
-      .order('created_at', { ascending: false })
-      .order('book_id', { ascending: false })
-      .range(from, to)
-      .returns<{ books: Relation<BookRow> }[]>(),
-  );
-  return rows.flatMap(({ books }) => {
-    const book = related(books);
-    return book ? [toBook(book)] : [];
-  });
+function pageResult<T>(items: T[], count: number | null, offset: number) {
+  const total = count ?? 0;
+  const next = offset + MEMBER_PAGE_SIZE;
+  return { items, total, next: next < total ? next : null };
 }
 
-export async function memberDonations(
-  memberId: number,
-): Promise<MemberDonation[]> {
-  const rows = await readAll((from, to) =>
-    supabaseServer
-      .from('book_copies')
-      .select('id, reg_no, books(id, title, author)')
-      .eq('donor_user_id', memberId)
-      .order('id', { ascending: false })
-      .range(from, to)
-      .returns<
-        {
-          id: number;
-          reg_no: string;
-          books: Relation<NonNullable<MemberDonation['book']>>;
-        }[]
-      >(),
+export async function memberHistory(memberId: number, offset: number) {
+  const { data, error, count } = await supabaseServer
+    .from('loans')
+    .select(
+      'id, loaned_at, due_at, returned_at, book_copies(reg_no, books(id, title, author, cover_url))',
+      { count: 'exact' },
+    )
+    .eq('user_id', memberId)
+    .not('returned_at', 'is', null)
+    .order('returned_at', { ascending: false })
+    .order('id', { ascending: false })
+    .range(offset, offset + MEMBER_PAGE_SIZE - 1)
+    .returns<LoanRow[]>();
+  if (error) throw error;
+  const { history } = organizeLoans(data.map(toLoan));
+  const ids = history.flatMap((item) => (item.book ? [item.book.id] : []));
+  // Keep repeat loans across copies/pages together without fetching other covers.
+  if (ids.length && (count ?? 0) > MEMBER_PAGE_SIZE) {
+    const dates = await readAll((from, to) =>
+      supabaseServer
+        .from('loans')
+        .select('id, loaned_at, returned_at, book_copies!inner(book_id)')
+        .eq('user_id', memberId)
+        .not('returned_at', 'is', null)
+        .in('book_copies.book_id', ids)
+        .order('returned_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(from, to)
+        .returns<
+          {
+            id: number;
+            loaned_at: string;
+            returned_at: string;
+            book_copies: Relation<{ book_id: number }>;
+          }[]
+        >(),
+    );
+    for (const item of history) {
+      if (!item.book) continue;
+      const records = dates.filter(
+        (row) => related(row.book_copies)?.book_id === item.book?.id,
+      );
+      if (records.length)
+        item.records = records.map((row) => ({
+          id: row.id,
+          loanedAt: row.loaned_at,
+          returnedAt: row.returned_at,
+        }));
+    }
+  }
+  return pageResult(history, count, offset);
+}
+
+export async function memberFavorites(memberId: number, offset: number) {
+  const { data, count, error } = await supabaseServer
+    .from('book_favorites')
+    .select('books(id, title, author)', { count: 'exact' })
+    .eq('user_id', memberId)
+    .order('created_at', { ascending: false })
+    .order('book_id', { ascending: false })
+    .range(offset, offset + MEMBER_PAGE_SIZE - 1)
+    .returns<{ books: Relation<Omit<BookRow, 'cover_url'>> }[]>();
+  if (error) throw error;
+  return pageResult(
+    data.flatMap(({ books }) => {
+      const book = related(books);
+      return book ? [{ ...book, coverUrl: null }] : [];
+    }),
+    count,
+    offset,
   );
-  return rows.map(({ id, reg_no, books }) => ({
-    copyId: id,
-    regNo: reg_no,
-    book: related(books),
-  }));
+}
+
+export async function memberDonations(memberId: number, offset: number) {
+  const { data, count, error } = await supabaseServer
+    .from('book_copies')
+    .select('id, reg_no, books(id, title, author)', { count: 'exact' })
+    .eq('donor_user_id', memberId)
+    .order('id', { ascending: false })
+    .range(offset, offset + MEMBER_PAGE_SIZE - 1)
+    .returns<
+      {
+        id: number;
+        reg_no: string;
+        books: Relation<NonNullable<MemberDonation['book']>>;
+      }[]
+    >();
+  if (error) throw error;
+  return pageResult(
+    data.map(({ id, reg_no, books }) => ({
+      copyId: id,
+      regNo: reg_no,
+      book: related(books),
+    })),
+    count,
+    offset,
+  );
 }
 
 export async function memberParishes(
@@ -170,5 +239,6 @@ export function visibleMemberProfile(member: MemberRow): MemberProfile {
     email: isSyntheticEmail(member.email) ? null : member.email,
     phone: member.phone ?? '',
     parishId: member.parish_id,
+    parishName: related(member.parishes)?.parishname ?? null,
   };
 }
