@@ -5,10 +5,7 @@ import MemberPage from '@/components/MemberPage';
 import { loanDay, organizeLoans } from '@/lib/mypage';
 import {
   currentMember,
-  memberDonations,
-  memberFavorites,
-  memberLoans,
-  memberParishes,
+  activeLoans,
   visibleMemberProfile,
 } from '@/utils/supabase/mypage';
 
@@ -26,23 +23,12 @@ export default async function MyPage({
     view === 'history' || view === 'favorites' || view === 'donations'
       ? view
       : 'active';
-  const [loans, favorites, parishes, donations] = await Promise.allSettled([
-    memberLoans(member.id),
-    memberFavorites(member.id),
-    memberParishes(member.parish_id),
-    memberDonations(member.id),
-  ]);
-  const organized =
-    loans.status === 'fulfilled' ? organizeLoans(loans.value) : null;
+  const active = await activeLoans(member.id).catch(() => null);
   return (
     <MemberPage
-      key={initialTab}
+      key={`${member.user_id}-${initialTab}`}
       profile={visibleMemberProfile(member)}
-      active={organized?.active ?? null}
-      history={organized?.history ?? null}
-      favorites={favorites.status === 'fulfilled' ? favorites.value : null}
-      donations={donations.status === 'fulfilled' ? donations.value : null}
-      parishes={parishes.status === 'fulfilled' ? parishes.value : null}
+      active={active ? organizeLoans(active).active : null}
       today={loanDay(new Date().toISOString())}
       initialTab={initialTab}
     />
