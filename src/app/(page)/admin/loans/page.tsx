@@ -2,13 +2,21 @@
 
 import { useEffect, useState } from 'react';
 
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Barcode, ScanLine, Search, SquarePen } from 'lucide-react';
 
 import MemberRegisterForm from '@/components/MemberRegisterForm';
 import Modal from '@/components/Modal';
 import { useHorizontalWheel } from '@/hooks/useHorizontalWheel';
 import { categoryGroupLabel } from '@/lib/bookCategory';
+import {
+  loanDates,
+  loanStatuses,
+  shiftDay,
+  type LoanDate,
+  type LoanStatus,
+} from '@/lib/loanPeriod';
+import { loanDay } from '@/lib/mypage';
 import { isValidRegNo, normalizeRegNoInput } from '@/lib/regNo';
 import { supabase } from '@/utils/supabase/client';
 
@@ -82,7 +90,7 @@ function addDays(date: Date, days: number) {
 }
 
 function todayString() {
-  return new Date().toISOString().slice(0, 10);
+  return loanDay(new Date().toISOString());
 }
 
 function BorrowerPicker({
@@ -113,7 +121,7 @@ function BorrowerPicker({
       );
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? '검색에 실패했습니다.');
-      return body.users as BorrowerInfo[];
+      return body.users as (BorrowerInfo & { parishName: string | null })[];
     },
     enabled: searchTerm.length > 0,
   });
@@ -164,6 +172,9 @@ function BorrowerPicker({
                       {borrower.phone}
                     </span>
                   )}
+                  <span className="ml-2 text-sm break-keep text-amber-800">
+                    ({borrower.parishName ?? '본당없음'})
+                  </span>
                 </button>
               </li>
             ))}
@@ -373,9 +384,29 @@ export default function AdminLoansPage() {
   const [selectedBorrower, setSelectedBorrower] =
     useState<SelectedBorrower | null>(null);
   const [searchText, setSearchText] = useState('');
-  const [statusFilter, setStatusFilter] = useState<
-    'all' | '대여중' | '연체중' | '반납완료'
-  >('all');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<LoanStatus>('all');
+  const [date, setDate] = useState<LoanDate>('loaned_at');
+  const [start, setStart] = useState('');
+  const [end, setEnd] = useState('');
+  const [page, setPage] = useState(1);
+  const invalidRange = !!start && !!end && start > end;
+  const queryClient = useQueryClient();
+  const refetchLoans = () =>
+    queryClient.invalidateQueries({ queryKey: ['admin-loans'] });
+  const changeRange = (from: string, to: string) => {
+    setStart(from);
+    setEnd(to);
+    setPage(1);
+  };
+  useEffect(() => {
+    if (searchText.trim() === search) return;
+    const timer = setTimeout(() => {
+      setSearch(searchText.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchText, search]);
   const [managingLoan, setManagingLoan] = useState<LoanRow | null>(null);
 
   const { data: categories = [] } = useQuery({
@@ -420,7 +451,11 @@ export default function AdminLoansPage() {
   });
 
   const handleScan = (rawRegNo?: string) => {
-    const regNo = normalizeRegNoInput(rawRegNo ?? regNoInput).trim();
+    const input = normalizeRegNoInput(rawRegNo ?? regNoInput).trim();
+    const regNo =
+      rawRegNo === undefined && /^\d{1,6}$/.test(input)
+        ? `MB${input.padStart(6, '0')}`
+        : input;
     if (!regNo) return;
     if (!isValidRegNo(regNo)) {
       setRegNoInput(regNo);
@@ -432,15 +467,30 @@ export default function AdminLoansPage() {
 
   const {
     data: loansData,
-    refetch: refetchLoans,
+    error: listError,
+    refetch,
     isLoading: isLoansLoading,
   } = useQuery({
-    queryKey: ['admin-loans'],
-    queryFn: async () => {
-      const res = await fetch('/api/admin/loans');
+    queryKey: ['admin-loans', date, start, end, page, search, statusFilter],
+    enabled: !invalidRange,
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({
+        date,
+        start,
+        end,
+        page: String(page),
+        q: search,
+        status: statusFilter,
+      });
+      const res = await fetch('/api/admin/loans?' + params, { signal });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? '목록 조회에 실패했습니다.');
-      return body.loans as LoanRow[];
+      return body as {
+        loans: LoanRow[];
+        statusCounts: Record<LoanStatus, number>;
+        page: number;
+        pages: number;
+      };
     },
   });
 
@@ -532,29 +582,25 @@ export default function AdminLoansPage() {
     },
   });
 
-  const trimmedSearch = searchText.trim();
-  const loansWithStatus = (loansData ?? []).map((loan) => {
+  const today = todayString();
+  const visibleLoans = (loansData?.loans ?? []).map((loan) => {
     const status = loan.returnedAt
       ? '반납완료'
-      : loan.dueAt < todayString()
+      : loan.dueAt && loan.dueAt < today
         ? '연체중'
         : '대여중';
     return { ...loan, computedStatus: status };
   });
-  const statusCounts = {
-    all: loansWithStatus.length,
-    대여중: loansWithStatus.filter((l) => l.computedStatus === '대여중').length,
-    연체중: loansWithStatus.filter((l) => l.computedStatus === '연체중').length,
-    반납완료: loansWithStatus.filter((l) => l.computedStatus === '반납완료')
-      .length,
-  };
-  const visibleLoans = loansWithStatus.filter(
-    (loan) =>
-      (statusFilter === 'all' || loan.computedStatus === statusFilter) &&
-      (!trimmedSearch ||
-        loan.title.includes(trimmedSearch) ||
-        loan.borrowerName.includes(trimmedSearch)),
-  );
+  const monthStart = today.slice(0, 8) + '01';
+  const nextMonth = shiftDay(monthStart, 31).slice(0, 8) + '01';
+  const presets = [
+    ['전체 기간', '', ''],
+    ['오늘', today, today],
+    ['최근 7일', shiftDay(today, -6), today],
+    ['이번 달', monthStart, shiftDay(nextMonth, -1)],
+  ];
+  const dateStyle =
+    'h-11 min-w-0 rounded border border-amber-900/25 bg-white px-2 text-base text-amber-950 focus:ring-2 focus:ring-amber-900/30';
 
   const scrollRef = useHorizontalWheel();
 
@@ -589,7 +635,7 @@ export default function AdminLoansPage() {
                 handleScan();
               }
             }}
-            placeholder="바코드를 스캔하거나 등록번호를 입력해주세요 (예: MB123456)"
+            placeholder="바코드 스캔 또는 숫자 1~6자리 입력 (예: 1027)"
             className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
           />
           <button
@@ -659,7 +705,7 @@ export default function AdminLoansPage() {
               중입니다.
             </p>
             <p className="mt-1 text-sm text-amber-800">
-              대출일 {scanResult.loan.loanedAt.slice(0, 10)} · 반납예정일{' '}
+              대출일 {loanDay(scanResult.loan.loanedAt)} · 반납예정일{' '}
               {scanResult.loan.dueAt}
             </p>
             {returnError && (
@@ -714,33 +760,93 @@ export default function AdminLoansPage() {
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {(['all', '대여중', '연체중', '반납완료'] as const).map((key) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setStatusFilter(key)}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
-              statusFilter === key
-                ? 'bg-red-900 text-white'
-                : 'border border-amber-900/30 bg-white/40 text-amber-950 hover:bg-amber-50'
-            }`}>
-            {key === 'all' ? '전체' : key} ({statusCounts[key]})
-          </button>
-        ))}
-      </div>
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="기간 기준"
+            value={date}
+            onChange={(e) => {
+              setDate(e.target.value as LoanDate);
+              setStatusFilter('all');
+              setPage(1);
+            }}
+            className={dateStyle}>
+            {Object.entries(loanDates).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label} 기준
+              </option>
+            ))}
+          </select>
+          <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:w-auto">
+            <input
+              aria-label="시작일"
+              type="date"
+              value={start}
+              onChange={(e) => changeRange(e.target.value, end)}
+              className={dateStyle}
+            />
+            <span aria-hidden="true">~</span>
+            <input
+              aria-label="종료일"
+              type="date"
+              value={end}
+              onChange={(e) => changeRange(start, e.target.value)}
+              className={dateStyle}
+            />
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {presets.map(([label, from, to]) => (
+              <button
+                type="button"
+                key={label}
+                aria-pressed={start === from && end === to}
+                onClick={() => changeRange(from, to)}
+                className="min-h-10 rounded border border-amber-900/20 bg-white px-2.5 text-sm text-amber-950 hover:bg-amber-50 aria-pressed:border-red-900 aria-pressed:bg-red-50 aria-pressed:text-red-900">
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {invalidRange && (
+          <p role="alert" className="text-sm text-red-800">
+            종료일을 시작일과 같거나 이후로 선택해 주세요.
+          </p>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-2">
+            {loanStatuses.map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={statusFilter === key}
+                onClick={() => {
+                  setStatusFilter(key);
+                  setPage(1);
+                }}
+                className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
+                  statusFilter === key
+                    ? 'bg-red-900 text-white'
+                    : 'border border-amber-900/30 bg-white/40 text-amber-950 hover:bg-amber-50'
+                }`}>
+                {key === 'all' ? '전체' : key} (
+                {loansData?.statusCounts[key] ?? '-'})
+              </button>
+            ))}
+          </div>
 
-      <div className="relative max-w-sm">
-        <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-amber-950" />
-        <input
-          type="text"
-          value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
-          placeholder="도서명 또는 회원명 검색"
-          className="w-full rounded border border-amber-900/30 bg-white/40 py-2.5 pr-4 pl-9 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/20 focus:outline-none"
-        />
+          <div className="relative w-full sm:max-w-sm">
+            <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-amber-950" />
+            <input
+              type="text"
+              value={searchText}
+              maxLength={200}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder="도서명 또는 회원명 검색"
+              className="w-full rounded border border-amber-900/30 bg-white/40 py-2.5 pr-4 pl-9 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/20 focus:outline-none"
+            />
+          </div>
+        </div>
       </div>
-
       <div
         ref={scrollRef}
         className="scrollbar-visible max-h-[70vh] max-w-full overflow-auto rounded-lg border border-amber-900/20 bg-white/40 shadow-sm backdrop-blur-sm">
@@ -751,15 +857,28 @@ export default function AdminLoansPage() {
               <th className="px-5 py-3 font-medium">대출자</th>
               <th className="px-5 py-3 font-medium">대출일</th>
               <th className="px-5 py-3 font-medium">반납예정일</th>
+              <th className="px-5 py-3 font-medium">반납일</th>
               <th className="px-5 py-3 font-medium">상태</th>
               <th className="px-5 py-3 font-medium">관리</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-amber-900/10">
-            {isLoansLoading ? (
+            {invalidRange ? null : listError ? (
+              <tr>
+                <td colSpan={7} className="px-5 py-8 text-center text-red-800">
+                  {listError.message}{' '}
+                  <button
+                    type="button"
+                    className="underline"
+                    onClick={() => void refetch()}>
+                    다시 시도
+                  </button>
+                </td>
+              </tr>
+            ) : isLoansLoading ? (
               <tr>
                 <td
-                  colSpan={6}
+                  colSpan={7}
                   className="px-5 py-8 text-center text-amber-900/50">
                   불러오는 중...
                 </td>
@@ -767,7 +886,7 @@ export default function AdminLoansPage() {
             ) : visibleLoans.length === 0 ? (
               <tr>
                 <td
-                  colSpan={6}
+                  colSpan={7}
                   className="px-5 py-8 text-center text-amber-900/50">
                   대출 기록이 없습니다.
                 </td>
@@ -780,9 +899,12 @@ export default function AdminLoansPage() {
                     {loan.borrowerName}
                   </td>
                   <td className="px-5 py-3 text-amber-800">
-                    {loan.loanedAt.slice(0, 10)}
+                    {loanDay(loan.loanedAt)}
                   </td>
                   <td className="px-5 py-3 text-amber-800">{loan.dueAt}</td>
+                  <td className="px-5 py-3 text-amber-800">
+                    {loan.returnedAt ? loanDay(loan.returnedAt) : '-'}
+                  </td>
                   <td className="px-5 py-3">
                     <span
                       className={`rounded px-2 py-1 text-sm font-medium ${STATUS_STYLE[loan.computedStatus]}`}>
@@ -805,6 +927,29 @@ export default function AdminLoansPage() {
         </table>
       </div>
 
+      {loansData && loansData.pages > 1 && (
+        <nav
+          aria-label="대출 기록 페이지"
+          className="flex items-center justify-center gap-4 text-amber-950">
+          <button
+            type="button"
+            disabled={loansData.page <= 1}
+            onClick={() => setPage(loansData.page - 1)}
+            className="rounded border border-amber-900/20 px-4 py-2 disabled:opacity-40">
+            이전
+          </button>
+          <span>
+            {loansData.page} / {loansData.pages}
+          </span>
+          <button
+            type="button"
+            disabled={loansData.page >= loansData.pages}
+            onClick={() => setPage(loansData.page + 1)}
+            className="rounded border border-amber-900/20 px-4 py-2 disabled:opacity-40">
+            다음
+          </button>
+        </nav>
+      )}
       {isBookModalOpen && (
         <Modal title="도서 등록" onClose={() => setIsBookModalOpen(false)}>
           {registerBookError && (

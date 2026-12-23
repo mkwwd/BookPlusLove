@@ -1,23 +1,106 @@
+import {
+  LOANS_PER_PAGE,
+  loanPeriod,
+  loanStatuses,
+  type LoanStatus,
+} from '@/lib/loanPeriod';
+import { loanDay } from '@/lib/mypage';
 import { requireAdmin } from '@/utils/supabase/admin';
 import { supabaseServer } from '@/utils/supabase/server';
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
-export async function GET() {
+export async function GET(request: Request) {
   const { error } = await requireAdmin();
   if (error) return error;
 
-  const { data, error: listError } = await supabaseServer
-    .from('loans')
-    .select(
-      'id, loaned_at, due_at, returned_at, book_copies(reg_no, books(title)), users(id, name)',
-    )
-    .order('loaned_at', { ascending: false })
-    .limit(200);
-
-  if (listError) {
-    return Response.json({ error: listError.message }, { status: 500 });
+  const params = new URL(request.url).searchParams;
+  const period = loanPeriod(params);
+  const page = Number(params.get('page') ?? 1);
+  const status = loanStatuses.find(
+    (s) => s === (params.get('status') ?? 'all'),
+  );
+  const search = params.get('q')?.trim() ?? '';
+  if (
+    !period ||
+    !status ||
+    search.length > 200 ||
+    !Number.isSafeInteger(page) ||
+    page < 1 ||
+    page > Number.MAX_SAFE_INTEGER / LOANS_PER_PAGE
+  ) {
+    return Response.json(
+      { error: '조회 기간과 검색 조건을 확인해 주세요.' },
+      { status: 400 },
+    );
   }
+
+  const today = loanDay(new Date().toISOString());
+  const { column, from, until } = period;
+  const listFields =
+    'id, loaned_at, due_at, returned_at, book_copies(reg_no, books(title)), users(id, name)';
+  function query<Fields extends string>(filter: LoanStatus, fields: Fields) {
+    const matches = search
+      ? ',matched_copy:book_copies(books!inner()),matched_user:users()'
+      : '';
+    let result = supabaseServer.from('loans').select(
+      // Empty embeds filter title/name matches without changing the returned row.
+      `${fields}${matches}` as Fields,
+      fields === 'id' ? { head: true, count: 'exact' } : undefined,
+    );
+    if (from) result = result.gte(column, from);
+    if (until) result = result.lt(column, until);
+    if (column === 'returned_at' || filter === '반납완료')
+      result = result.not('returned_at', 'is', null);
+    if (filter === '연체중')
+      result = result.is('returned_at', null).lt('due_at', today);
+    if (filter === '대여중')
+      result = result
+        .is('returned_at', null)
+        .or('due_at.is.null,due_at.gte.' + today);
+    if (search) {
+      const literal = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      result = result
+        .filter('matched_copy.books.title', 'match', literal)
+        .filter('matched_user.name', 'match', literal)
+        .or('matched_copy.not.is.null,matched_user.not.is.null');
+    }
+    return result;
+  }
+  const list = (number: number) =>
+    query(status, listFields)
+      .order(column, { ascending: false, nullsFirst: false })
+      .order('id', { ascending: false })
+      .range((number - 1) * LOANS_PER_PAGE, number * LOANS_PER_PAGE - 1);
+  const [rows, active, overdue, returned] = await Promise.all([
+    list(page),
+    query('대여중', 'id'),
+    query('연체중', 'id'),
+    query('반납완료', 'id'),
+  ]);
+  if (active.error || overdue.error || returned.error)
+    return Response.json(
+      { error: '대출 건수를 조회하지 못했습니다.' },
+      { status: 500 },
+    );
+  const counts = {
+    대여중: active.count ?? 0,
+    연체중: overdue.count ?? 0,
+    반납완료: returned.count ?? 0,
+  };
+  const statusCounts = {
+    ...counts,
+    all: counts.대여중 + counts.연체중 + counts.반납완료,
+  };
+  const pages = Math.max(1, Math.ceil(statusCounts[status] / LOANS_PER_PAGE));
+  const current = Math.min(page, pages);
+  const { data, error: listError } =
+    current === page ? rows : await list(current);
+  if (listError)
+    return Response.json(
+      { error: '목록 조회에 실패했습니다.' },
+      { status: 500 },
+    );
 
   const loans = (data ?? []).map((row) => {
     const copy = Array.isArray(row.book_copies)
@@ -42,7 +125,7 @@ export async function GET() {
     };
   });
 
-  return Response.json({ loans });
+  return Response.json({ loans, statusCounts, page: current, pages });
 }
 
 export async function POST(request: Request) {
