@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import { useMutation } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import {
   CalendarDays,
   Check,
@@ -23,6 +23,7 @@ import {
   type MemberBook,
   type MemberDonation,
   type MemberLoan,
+  type MemberList,
   type MemberProfile,
   type ParishOption,
   type ReturnedBook,
@@ -44,6 +45,78 @@ const field =
   'min-h-11 w-full rounded border border-amber-900/25 bg-white px-3 py-2 text-base text-amber-950';
 const rowsClass =
   'divide-y divide-amber-900/10 border-y border-amber-900/15 bg-white/65';
+
+async function loadMemberData<T>(
+  view: string,
+  signal: AbortSignal,
+  offset = 0,
+): Promise<T> {
+  const response = await fetch(`/api/mypage?view=${view}&offset=${offset}`, {
+    signal,
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('목록을 불러오지 못했어요.');
+  return response.json();
+}
+
+function useMemberList<T>(
+  user: string,
+  view: 'history' | 'favorites' | 'donations',
+  enabled: boolean,
+) {
+  const query = useInfiniteQuery({
+    queryKey: ['member-list', user, view],
+    enabled,
+    gcTime: 0,
+    initialPageParam: 0,
+    queryFn: ({ signal, pageParam }) =>
+      loadMemberData<MemberList<T>>(view, signal, pageParam),
+    getNextPageParam: (last) => last.next,
+  });
+  const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const total = query.data?.pages[0]?.total ?? 0;
+  return { items, total, query };
+}
+
+function ListControls({
+  query,
+}: {
+  query: ReturnType<typeof useMemberList>['query'];
+}) {
+  if (query.isFetching)
+    return (
+      <p role="status" className="py-5 text-center text-amber-800">
+        불러오는 중...
+      </p>
+    );
+  if (query.isError)
+    return (
+      <div role="alert" className="py-5 text-center">
+        목록을 불러오지 못했어요.{' '}
+        <button
+          type="button"
+          className={action}
+          onClick={() =>
+            void (query.isFetchNextPageError
+              ? query.fetchNextPage()
+              : query.refetch())
+          }>
+          다시 시도
+        </button>
+      </div>
+    );
+  if (!query.hasNextPage) return null;
+  return (
+    <div className="mt-4 text-center">
+      <button
+        type="button"
+        className={action}
+        onClick={() => void query.fetchNextPage()}>
+        더 보기
+      </button>
+    </div>
+  );
+}
 
 function SectionMessage({ children }: { children: string }) {
   return (
@@ -128,19 +201,22 @@ function ActiveLoans({
   );
 }
 
-function FavoriteBooks({ books }: { books: MemberBook[] | null }) {
-  const [items, setItems] = useState(books ?? []);
+function FavoriteBooks({
+  items,
+  total,
+  refresh,
+}: {
+  items: MemberBook[];
+  total: number;
+  refresh: () => Promise<unknown>;
+}) {
   const [removed, setRemoved] = useState<MemberBook | null>(null);
   const [status, setStatus] = useState('');
   const { mutate, isPending, error } = useMutation({
     mutationFn: ({ book, saved }: { book: MemberBook; saved: boolean }) =>
       setFavorite(book.id, saved),
-    onSuccess: (_, { book, saved }) => {
-      setItems((previous) =>
-        saved
-          ? [book, ...previous]
-          : previous.filter((item) => item.id !== book.id),
-      );
+    onSuccess: async (_, { book, saved }) => {
+      await refresh();
       setRemoved(saved ? null : book);
       setStatus(saved ? '관심 도서에 다시 넣었어요.' : '관심 도서에서 뺐어요.');
     },
@@ -156,13 +232,11 @@ function FavoriteBooks({ books }: { books: MemberBook[] | null }) {
         </h2>
         {!!items.length && (
           <span className="text-sm text-amber-800">
-            {items.length.toLocaleString('ko-KR')}권
+            {total.toLocaleString('ko-KR')}권
           </span>
         )}
       </div>
-      {!books ? (
-        <SectionMessage>관심 도서를 불러오지 못했어요.</SectionMessage>
-      ) : !items.length ? (
+      {!items.length ? (
         <SectionMessage>관심 도서가 없어요.</SectionMessage>
       ) : (
         <ul className={rowsClass}>
@@ -220,16 +294,26 @@ function FavoriteBooks({ books }: { books: MemberBook[] | null }) {
 
 function Profile({
   initial,
-  parishes,
+  visible,
 }: {
   initial: MemberProfile;
-  parishes: ParishOption[] | null;
+  visible: boolean;
 }) {
   const [profile, setProfile] = useState(initial);
   const [phone, setPhone] = useState(initial.phone);
   const [parishId, setParishId] = useState(initial.parishId);
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
+  const {
+    data: parishes,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ['member-parishes', initial.userId, profile.parishId],
+    enabled: editing && visible,
+    gcTime: 0,
+    queryFn: ({ signal }) => loadMemberData<ParishOption[]>('parishes', signal),
+  });
   const { mutate, reset, isPending, error } = useMutation({
     mutationFn: async () => {
       const response = await fetch('/api/mypage/profile', {
@@ -243,14 +327,17 @@ function Profile({
       return body as Pick<MemberProfile, 'phone' | 'parishId'>;
     },
     onSuccess: (updated) => {
-      setProfile((previous) => ({ ...previous, ...updated }));
+      setProfile((previous) => ({
+        ...previous,
+        ...updated,
+        parishName:
+          parishes?.find((p) => p.id === updated.parishId)?.name ?? null,
+      }));
       setEditing(false);
       setSaved(true);
     },
   });
-  const parishName = parishes?.find(
-    (parish) => parish.id === profile.parishId,
-  )?.name;
+  const parishName = profile.parishName;
   const rows = [
     ['이름', profile.name],
     ['아이디', profile.userId],
@@ -275,7 +362,7 @@ function Profile({
           className="font-serif text-2xl text-amber-950">
           회원 정보
         </h2>
-        {!editing && parishes && (
+        {!editing && (
           <button
             type="button"
             className={action}
@@ -376,10 +463,25 @@ function Profile({
           </div>
         </form>
       )}
-      {!parishes && (
-        <p className="mt-3 text-sm text-amber-800">
-          본당 목록을 불러오지 못했어요.
-        </p>
+      {editing && !parishes && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-amber-800">
+          {isError ? (
+            <button
+              type="button"
+              className={action}
+              onClick={() => void refetch()}>
+              본당 목록 다시 불러오기
+            </button>
+          ) : (
+            <span role="status">본당 목록을 불러오는 중...</span>
+          )}
+          <button
+            type="button"
+            className={action}
+            onClick={() => setEditing(false)}>
+            취소
+          </button>
+        </div>
       )}
       {saved && (
         <p role="status" className="mt-3 text-sm text-emerald-800">
@@ -390,7 +492,13 @@ function Profile({
   );
 }
 
-function Donations({ donations }: { donations: MemberDonation[] | null }) {
+function Donations({
+  donations,
+  total,
+}: {
+  donations: MemberDonation[];
+  total: number;
+}) {
   return (
     <section aria-labelledby="member-donations-heading">
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -401,13 +509,11 @@ function Donations({ donations }: { donations: MemberDonation[] | null }) {
         </h2>
         {!!donations?.length && (
           <span className="text-sm text-amber-800">
-            {donations.length.toLocaleString('ko-KR')}권
+            {total.toLocaleString('ko-KR')}권
           </span>
         )}
       </div>
-      {!donations ? (
-        <SectionMessage>기증 도서를 불러오지 못했어요.</SectionMessage>
-      ) : !donations.length ? (
+      {!donations.length ? (
         <SectionMessage>아직 기증한 도서가 없어요.</SectionMessage>
       ) : (
         <ul className={rowsClass}>
@@ -446,23 +552,37 @@ function Donations({ donations }: { donations: MemberDonation[] | null }) {
 export default function MemberPage({
   profile,
   active,
-  history,
-  favorites,
-  donations,
-  parishes,
   today,
   initialTab,
 }: {
   profile: MemberProfile;
   active: MemberLoan[] | null;
-  history: ReturnedBook[] | null;
-  favorites: MemberBook[] | null;
-  donations: MemberDonation[] | null;
-  parishes: ParishOption[] | null;
   today: string;
   initialTab: Tab;
 }) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  const history = useMemberList<ReturnedBook>(
+    profile.userId,
+    'history',
+    tab === 'history',
+  );
+  const favorites = useMemberList<MemberBook>(
+    profile.userId,
+    'favorites',
+    tab === 'favorites',
+  );
+  const donations = useMemberList<MemberDonation>(
+    profile.userId,
+    'donations',
+    tab === 'donations',
+  );
+  const grouped = [
+    ...new Map(history.items.map((item) => [item.key, item])).values(),
+  ];
+  const shownLoans = grouped.reduce(
+    (sum, book) => sum + book.records.length,
+    0,
+  );
   return (
     <main className="page-bg flex-1">
       <div className="mx-auto max-w-5xl px-4 pt-8 pb-14 sm:px-8 sm:pt-10">
@@ -499,20 +619,31 @@ export default function MemberPage({
             <ActiveLoans loans={active} today={today} />
           </div>
           <div id="member-panel-history" hidden={tab !== 'history'}>
-            {history ? (
-              <MemberBookshelf history={history} />
-            ) : (
-              <SectionMessage>반납 내역을 불러오지 못했어요.</SectionMessage>
+            {history.query.data && (
+              <MemberBookshelf history={grouped} total={history.total} />
+            )}
+            {(!history.query.data || shownLoans < history.total) && (
+              <ListControls query={history.query} />
             )}
           </div>
           <div id="member-panel-favorites" hidden={tab !== 'favorites'}>
-            <FavoriteBooks books={favorites} />
+            {favorites.query.data && (
+              <FavoriteBooks
+                items={favorites.items}
+                total={favorites.total}
+                refresh={favorites.query.refetch}
+              />
+            )}
+            <ListControls query={favorites.query} />
           </div>
           <div id="member-panel-donations" hidden={tab !== 'donations'}>
-            <Donations donations={donations} />
+            {donations.query.data && (
+              <Donations donations={donations.items} total={donations.total} />
+            )}
+            <ListControls query={donations.query} />
           </div>
           <div id="member-panel-profile" hidden={tab !== 'profile'}>
-            <Profile initial={profile} parishes={parishes} />
+            <Profile initial={profile} visible={tab === 'profile'} />
             <MemberPasswordForm />
           </div>
         </div>

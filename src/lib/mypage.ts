@@ -1,3 +1,6 @@
+export const MEMBER_PAGE_SIZE = 12;
+export type MemberList<T> = { items: T[]; total: number; next: number | null };
+
 export type MemberBook = {
   id: number;
   title: string;
@@ -23,7 +26,7 @@ export type MemberDonation = {
 export type ReturnedBook = {
   key: string;
   book: MemberBook | null;
-  records: MemberLoan[];
+  records: Pick<MemberLoan, 'id' | 'loanedAt' | 'returnedAt'>[];
 };
 
 export type MemberProfile = {
@@ -32,6 +35,7 @@ export type MemberProfile = {
   email: string | null;
   phone: string;
   parishId: number | null;
+  parishName: string | null;
 };
 
 export type ParishOption = { id: number; name: string };
