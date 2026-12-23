@@ -13,7 +13,7 @@ export async function GET(request: Request) {
 
   const { data, error } = await supabaseServer
     .from('users')
-    .select('id, name, phone')
+    .select('id, name, phone, parishes(parishname)')
     .ilike('name', `%${q}%`)
     .order('name')
     .limit(10);
@@ -22,5 +22,9 @@ export async function GET(request: Request) {
     return Response.json({ error: error.message }, { status: 500 });
   }
 
-  return Response.json({ users: data });
+  const users = data.map(({ parishes, ...user }) => {
+    const parish = Array.isArray(parishes) ? parishes[0] : parishes;
+    return { ...user, parishName: parish?.parishname?.trim() || null };
+  });
+  return Response.json({ users });
 }
