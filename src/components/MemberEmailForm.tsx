@@ -9,7 +9,7 @@ import { EMAIL_REGEX } from '@/lib/validation';
 const inputClass =
   'min-h-11 w-full rounded border border-amber-900/25 bg-white px-3 py-2 text-base text-amber-950';
 const actionClass =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded border border-amber-900/25 bg-white px-3 text-sm font-medium text-amber-950 hover:bg-amber-50 disabled:opacity-60';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded border border-amber-900/25 bg-white px-3 text-sm font-medium text-amber-950 hover:bg-petal-50 disabled:opacity-60';
 
 export default function MemberEmailForm({
   email,
@@ -111,7 +111,7 @@ export default function MemberEmailForm({
             aria-label="닫기"
             disabled={pending}
             onClick={() => dialogRef.current?.close()}
-            className="grid size-11 shrink-0 place-items-center rounded text-amber-900 hover:bg-amber-50 disabled:opacity-60">
+            className="hover:bg-petal-50 grid size-11 shrink-0 place-items-center rounded text-amber-900 disabled:opacity-60">
             <X aria-hidden="true" className="size-5" />
           </button>
         </div>

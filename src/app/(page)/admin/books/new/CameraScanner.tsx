@@ -69,7 +69,7 @@ export default function CameraScanner({
           type="button"
           onClick={onClose}
           aria-label="카메라 닫기"
-          className="text-white hover:text-amber-200">
+          className="hover:text-petal-200 text-white">
           <X className="h-5 w-5" />
         </button>
       </div>

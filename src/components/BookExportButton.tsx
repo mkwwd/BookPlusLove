@@ -33,7 +33,7 @@ export default function BookExportButton() {
         onClick={() => mutate()}
         disabled={isPending}
         aria-busy={isPending}
-        className="inline-flex items-center gap-1.5 rounded border border-amber-900/30 bg-white/40 px-4 py-2.5 text-base font-medium text-amber-950 transition hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-900 disabled:opacity-60">
+        className="hover:bg-petal-50 inline-flex items-center gap-1.5 rounded border border-amber-900/30 bg-white/40 px-4 py-2.5 text-base font-medium text-amber-950 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-900 disabled:opacity-60">
         {isPending ? (
           <LoaderCircle
             aria-hidden="true"

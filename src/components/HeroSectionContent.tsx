@@ -14,7 +14,7 @@ export default function HeroSectionContent({
 }) {
   return (
     <div className="relative mx-auto max-w-5xl px-4 pt-50 pb-16 text-center">
-      <p className="mb-5 font-serif text-2xl text-white [filter:drop-shadow(0_0_14px_rgba(253,230,138,0.9))_drop-shadow(0_2px_8px_rgba(0,0,0,0.6))] sm:text-6xl">
+      <p className="mb-5 font-serif text-2xl text-white [filter:drop-shadow(0_0_14px_rgba(242,223,221,0.9))_drop-shadow(0_2px_8px_rgba(0,0,0,0.6))] sm:text-6xl">
         <span className="inline-block motion-safe:animate-[hero-enter_300ms_ease-out]">
           <span className="mb-3 inline-block">{firstPart}</span>
           <br></br>
@@ -23,7 +23,7 @@ export default function HeroSectionContent({
       </p>
 
       <div>
-        <p className="mb-5 text-base text-amber-50 [filter:drop-shadow(0_0_10px_rgba(253,230,138,0.85))_drop-shadow(0_1px_6px_rgba(0,0,0,0.6))] sm:text-[26px]">
+        <p className="text-petal-50 mb-5 text-base [filter:drop-shadow(0_0_10px_rgba(242,223,221,0.85))_drop-shadow(0_1px_6px_rgba(0,0,0,0.6))] sm:text-[26px]">
           {subText}
         </p>
 

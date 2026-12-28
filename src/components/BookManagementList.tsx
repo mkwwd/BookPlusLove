@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowDownWideNarrow,
   Check,
   Printer,
   Search,
@@ -25,6 +26,7 @@ import Modal from '@/components/Modal';
 import { useHorizontalWheel } from '@/hooks/useHorizontalWheel';
 import { generateAuthorCode } from '@/lib/authorCode';
 import { categoryGroupLabel } from '@/lib/bookCategory';
+import { BOOK_COPY_STATUS_STYLE } from '@/lib/bookCopy';
 import { isValidIsbn, looksLikeIsbn } from '@/lib/isbn';
 import { formatPublicationDate } from '@/lib/publicationDate';
 import { isValidRegNo, normalizeRegNoInput } from '@/lib/regNo';
@@ -41,13 +43,6 @@ const LOOKUP_FIELDS: LookupFieldKey[] = [
   'coverUrl',
   'description',
 ];
-
-const STATUS_STYLE: Record<string, string> = {
-  대여가능: 'bg-green-100 text-green-800',
-  대여중: 'bg-yellow-100 text-yellow-800',
-  분실: 'bg-gray-200 text-gray-700',
-  폐기: 'bg-gray-200 text-gray-700',
-};
 
 const STATUS_OPTIONS = ['대여가능', '대여중', '분실', '폐기'];
 
@@ -186,6 +181,11 @@ function LoadedEditBookForm({
   const [coverUrl, setCoverUrl] = useState(book.coverUrl ?? '');
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState('');
+  useEffect(() => {
+    return () => {
+      if (coverPreview) URL.revokeObjectURL(coverPreview);
+    };
+  }, [coverPreview]);
   const [page, setPage] = useState(book.page ?? '');
   const [price, setPrice] = useState(book.price ?? '');
   const [pubDate, setPubDate] = useState(formatPublicationDate(book.pubDate));
@@ -253,7 +253,6 @@ function LoadedEditBookForm({
     if (values.coverUrl !== undefined) {
       setCoverUrl(values.coverUrl);
       if (coverFile) {
-        if (coverPreview) URL.revokeObjectURL(coverPreview);
         setCoverFile(null);
         setCoverPreview('');
       }
@@ -325,7 +324,6 @@ function LoadedEditBookForm({
   });
 
   const applyCoverFile = (file: File) => {
-    if (coverPreview) URL.revokeObjectURL(coverPreview);
     setCoverFile(file);
     setCoverUrl('');
     setCoverPreview(URL.createObjectURL(file));
@@ -354,6 +352,22 @@ function LoadedEditBookForm({
 
   return (
     <div className="space-y-4">
+      <CoverInput
+        editable
+        url={coverUrl}
+        preview={coverPreview}
+        onUrlChange={(value) => {
+          setCoverUrl(value);
+          setCoverFile(null);
+          setCoverPreview('');
+        }}
+        onApply={applyCoverFile}
+      />
+      {coverFile && (
+        <p className="text-sm break-all text-amber-800">
+          선택된 파일: {coverFile.name} (저장할 때 업로드됩니다)
+        </p>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className="mb-1.5 block text-base font-medium text-amber-950">
@@ -406,7 +420,7 @@ function LoadedEditBookForm({
               type="button"
               disabled={isLookingUpIsbn}
               onClick={handleIsbnLookup}
-              className="shrink-0 rounded border border-amber-900/30 bg-white/50 px-4 py-2.5 text-base whitespace-nowrap text-amber-950 transition hover:bg-amber-50 disabled:opacity-50">
+              className="hover:bg-petal-50 shrink-0 rounded border border-amber-900/30 bg-white/50 px-4 py-2.5 text-base whitespace-nowrap text-amber-950 transition disabled:opacity-50">
               {isLookingUpIsbn ? '조회 중...' : '조회'}
             </button>
           </div>
@@ -497,7 +511,7 @@ function LoadedEditBookForm({
                 isRecommended: !isRecommended,
               })
             }
-            className="inline-flex min-h-11 items-center gap-2 rounded border border-amber-900/30 bg-white px-4 py-2.5 text-base font-medium text-amber-950 transition hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-900 disabled:opacity-50">
+            className="hover:bg-petal-50 inline-flex min-h-11 items-center gap-2 rounded border border-amber-900/30 bg-white px-4 py-2.5 text-base font-medium text-amber-950 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-900 disabled:opacity-50">
             <Star
               aria-hidden="true"
               className={`h-4 w-4 shrink-0 ${isRecommended ? 'fill-amber-300 text-amber-800' : ''}`}
@@ -532,7 +546,7 @@ function LoadedEditBookForm({
                   generateAuthorCode(author.trim(), title.trim()) ?? '',
                 )
               }
-              className="shrink-0 rounded border border-amber-900/30 bg-white/50 px-4 py-2.5 text-base text-amber-950 transition hover:bg-amber-50">
+              className="hover:bg-petal-50 shrink-0 rounded border border-amber-900/30 bg-white/50 px-4 py-2.5 text-base text-amber-950 transition">
               자동생성
             </button>
           </div>
@@ -613,24 +627,6 @@ function LoadedEditBookForm({
             className="block w-full resize-y rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base font-normal focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
           />
         </label>
-        <div className="sm:col-span-2">
-          <CoverInput
-            url={coverUrl}
-            preview={coverPreview}
-            onUrlChange={(value) => {
-              setCoverUrl(value);
-              if (coverPreview) URL.revokeObjectURL(coverPreview);
-              setCoverFile(null);
-              setCoverPreview('');
-            }}
-            onApply={applyCoverFile}
-          />
-          {coverFile && (
-            <p className="mt-1.5 text-sm text-amber-800">
-              선택된 파일: {coverFile.name} (저장할 때 업로드됩니다)
-            </p>
-          )}
-        </div>
       </div>
 
       {(formError || saveError) && (
@@ -685,10 +681,12 @@ function LoadedEditBookForm({
 
 export default function BookManagementList({
   categoryCode = '',
+  view,
   renderHeader,
   toolbarActions,
 }: {
   categoryCode?: string;
+  view?: 'recent';
   toolbarActions?: ReactNode;
   renderHeader?: (controls: {
     activeTab: 'all' | 'recommended';
@@ -704,6 +702,7 @@ export default function BookManagementList({
     });
   const [activeTab, setActiveTab] = useState<'all' | 'recommended'>('all');
   const [searchText, setSearchText] = useState('');
+  const [searchField, setSearchField] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [editingBook, setEditingBook] = useState<BookRow | null>(null);
   const [isSaveComplete, setIsSaveComplete] = useState(false);
@@ -738,6 +737,17 @@ export default function BookManagementList({
   }, [searchText, searchQuery]);
 
   const querySearch = activeTab === 'all' ? searchQuery : '';
+
+  function updateSearchText(value: string) {
+    if (searchField === 'all' || searchField === 'reg_no') {
+      const regNo = normalizeRegNoInput(value.trim());
+      if (isValidRegNo(regNo)) {
+        setSearchText(regNo);
+        return;
+      }
+    }
+    setSearchText(value);
+  }
   const {
     data,
     isLoading,
@@ -749,14 +759,20 @@ export default function BookManagementList({
       'admin-books',
       activeTab,
       querySearch,
+      searchField,
       currentPage,
       sort,
       categoryCode,
+      view,
     ],
     queryFn: async ({ signal }) => {
       const params = new URLSearchParams({ page: String(currentPage), sort });
-      if (querySearch) params.set('q', querySearch);
+      if (querySearch) {
+        params.set('q', querySearch);
+        params.set('field', searchField);
+      }
       if (categoryCode) params.set('category', categoryCode);
+      if (view) params.set('view', view);
       if (activeTab === 'recommended') params.set('recommended', 'true');
       const res = await fetch(`/api/admin/books?${params}`, { signal });
       const body = await res.json();
@@ -862,31 +878,96 @@ export default function BookManagementList({
         },
       })}
 
-      {data && !listError && (
-        <p className="text-base text-amber-800">
-          {querySearch ? '검색 결과' : categoryCode ? '분류 도서' : '전체'}{' '}
-          {data.total.toLocaleString()}권
-        </p>
-      )}
-
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+      {(activeTab === 'all' || toolbarActions) && (
+        <div className="flex flex-wrap items-end justify-between gap-3">
           {activeTab === 'all' && (
-            <div className="relative w-64 min-w-0">
-              <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-amber-950" />
-              <input
-                type="text"
-                value={searchText}
-                onChange={(e) => {
-                  setSearchText(e.target.value);
-                }}
-                maxLength={200}
-                aria-label="제목, 저자 또는 등록번호 검색"
-                placeholder="제목 / 저자 / 등록번호 검색"
-                className="w-full rounded border border-amber-900/30 bg-white/40 py-2.5 pr-2 pl-9 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/20 focus:outline-none"
-              />
+            <div className="w-full min-w-0 space-y-2 sm:max-w-sm">
+              <div
+                role="group"
+                aria-label="도서 검색 조건"
+                className="grid grid-cols-[1fr_1.4fr_1fr_1fr] rounded-md bg-amber-950/5 p-1">
+                {[
+                  ['all', '전체'],
+                  ['reg_no', '등록번호'],
+                  ['title', '제목'],
+                  ['author', '저자'],
+                ].map(([field, label]) => (
+                  <button
+                    key={field}
+                    type="button"
+                    aria-pressed={searchField === field}
+                    onClick={() => {
+                      setSearchField(field);
+                      setCurrentPage(1);
+                    }}
+                    className="min-h-10 rounded text-sm font-medium whitespace-nowrap text-amber-950 transition-colors hover:bg-white/70 aria-pressed:bg-red-900 aria-pressed:text-white sm:text-base">
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="relative">
+                <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-amber-950" />
+                <input
+                  type="text"
+                  value={searchText}
+                  onChange={(e) => {
+                    if ((e.nativeEvent as InputEvent).isComposing)
+                      setSearchText(e.target.value);
+                    else updateSearchText(e.target.value);
+                  }}
+                  onCompositionEnd={(e) =>
+                    updateSearchText(e.currentTarget.value)
+                  }
+                  maxLength={200}
+                  aria-label="도서 검색어"
+                  placeholder={
+                    searchField === 'reg_no'
+                      ? '예: 1 또는 MB000001'
+                      : searchField === 'title'
+                        ? '제목 검색'
+                        : searchField === 'author'
+                          ? '저자 검색'
+                          : '제목 / 저자 / 등록번호 검색'
+                  }
+                  className="w-full rounded border border-amber-900/30 bg-white/40 py-2.5 pr-2 pl-9 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/20 focus:outline-none"
+                />
+              </div>
             </div>
           )}
+          {(toolbarActions || activeTab === 'all') && (
+            <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+              {toolbarActions}
+              {activeTab === 'all' && (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  disabled={labelBooks.length === 0}
+                  onClick={() => setLabelStep('selection')}
+                  className="hover:bg-petal-50 inline-flex min-h-11 items-center gap-2 rounded border border-amber-900/30 bg-white px-3 py-2.5 text-base font-medium text-amber-950 disabled:opacity-50">
+                  <Printer aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  라벨 인쇄
+                  <span
+                    aria-live="polite"
+                    className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-red-900 px-1.5 text-xs font-semibold text-white tabular-nums">
+                    {labelBooks.length}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {data && !listError && (
+          <p className="text-base text-amber-800">
+            {querySearch ? '검색 결과' : categoryCode ? '분류 도서' : '전체'}{' '}
+            {data.total.toLocaleString()}권
+          </p>
+        )}
+        <label className="ml-auto flex items-center gap-2 text-base text-amber-900">
+          <ArrowDownWideNarrow aria-hidden="true" className="size-4" />
+          정렬
           <select
             aria-label="도서 정렬"
             value={sort}
@@ -894,42 +975,14 @@ export default function BookManagementList({
               setSort(e.target.value as typeof sort);
               setCurrentPage(1);
             }}
-            className="max-w-full shrink-0 rounded border border-amber-900/30 bg-white px-3 py-2.5 text-base text-amber-950 focus:ring-2 focus:ring-amber-900/20 focus:outline-none">
+            className="min-w-0 rounded border border-amber-900/30 bg-white px-3 py-2 text-base text-amber-950 focus:ring-2 focus:ring-amber-900/20 focus:outline-none">
             <option value="latest">최신 등록순</option>
             <option value="reg_no">등록번호순</option>
             <option value="category">분류번호순</option>
             <option value="title">제목순</option>
           </select>
-        </div>
-        {(toolbarActions || activeTab === 'all') && (
-          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
-            {toolbarActions}
-            {activeTab === 'all' && (
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                disabled={labelBooks.length === 0}
-                onClick={() => setLabelStep('selection')}
-                className="inline-flex min-h-11 items-center gap-2 rounded border border-amber-900/30 bg-white px-3 py-2.5 text-base font-medium text-amber-950 hover:bg-amber-50 disabled:opacity-50">
-                <Printer aria-hidden="true" className="h-4 w-4 shrink-0" />
-                라벨 인쇄
-                <span
-                  aria-live="polite"
-                  className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-red-900 px-1.5 text-xs font-semibold text-white tabular-nums">
-                  {labelBooks.length}
-                </span>
-              </button>
-            )}
-          </div>
-        )}
+        </label>
       </div>
-
-      {activeTab === 'all' && books.length > 0 && (
-        <p className="text-sm text-amber-800">
-          → 표를 옆으로 스크롤하면 나머지 항목을 볼 수 있어요.
-          <br />→ 세로 스크롤바 위에서 휠을 돌리면 아래로 스크롤돼요.
-        </p>
-      )}
 
       {activeTab === 'recommended' && (
         <div className="overflow-x-auto rounded-lg border border-amber-900/20 bg-white/40 shadow-sm backdrop-blur-sm">
@@ -979,7 +1032,7 @@ export default function BookManagementList({
                           className="h-14 w-10 rounded-sm object-cover"
                         />
                       ) : (
-                        <div className="h-14 w-10 rounded-sm bg-amber-100" />
+                        <div className="bg-petal-200 h-14 w-10 rounded-sm" />
                       )}
                     </td>
                     <td className="px-5 py-3 text-amber-950">{book.title}</td>
@@ -1003,7 +1056,7 @@ export default function BookManagementList({
                             isRecommended: false,
                           })
                         }
-                        className="rounded border border-amber-900/30 bg-white px-3 py-1.5 text-sm font-medium text-amber-950 transition hover:bg-amber-50 disabled:opacity-50">
+                        className="hover:bg-petal-50 rounded border border-amber-900/30 bg-white px-3 py-1.5 text-sm font-medium text-amber-950 transition disabled:opacity-50">
                         해제
                       </button>
                     </td>
@@ -1135,13 +1188,13 @@ export default function BookManagementList({
                         {book.donorName ?? '-'}
                       </td>
                       <td className="px-5 py-3">
-                        <span className="font-medium text-amber-800 underline decoration-amber-400 underline-offset-2">
+                        <span className="decoration-petal-400 font-medium text-amber-800 underline underline-offset-2">
                           {book.categoryCode ?? '-'}
                         </span>
                       </td>
                       <td className="px-5 py-3">
                         <span
-                          className={`rounded px-2 py-1 text-sm font-medium ${STATUS_STYLE[book.status]}`}>
+                          className={`rounded px-2 py-1 text-sm font-medium ${BOOK_COPY_STATUS_STYLE[book.status]}`}>
                           {book.status}
                         </span>
                       </td>
@@ -1154,7 +1207,7 @@ export default function BookManagementList({
                               setIsSaveComplete(false);
                               setEditingBook(book);
                             }}
-                            className="text-amber-600 hover:text-amber-950">
+                            className="text-petal-600 hover:text-amber-950">
                             <SquarePen className="h-4 w-4" />
                           </button>
                           <button
@@ -1164,7 +1217,7 @@ export default function BookManagementList({
                               isDeleting && deletingCopyId === book.copyId
                             }
                             onClick={() => handleDelete(book)}
-                            className="text-amber-600 hover:text-red-800 disabled:opacity-40">
+                            className="text-petal-600 hover:text-red-800 disabled:opacity-40">
                             <Trash2 className="h-4 w-4" />
                           </button>
                         </div>
@@ -1184,7 +1237,7 @@ export default function BookManagementList({
             type="button"
             disabled={isFetching || safePage <= 1}
             onClick={() => setCurrentPage(safePage - 1)}
-            className="rounded border border-amber-900/30 bg-white/40 px-4 py-2 text-base text-amber-950 transition hover:bg-amber-50 disabled:opacity-40">
+            className="hover:bg-petal-50 rounded border border-amber-900/30 bg-white/40 px-4 py-2 text-base text-amber-950 transition disabled:opacity-40">
             이전
           </button>
           <span className="text-base text-amber-800">
@@ -1194,7 +1247,7 @@ export default function BookManagementList({
             type="button"
             disabled={isFetching || safePage >= totalPages}
             onClick={() => setCurrentPage(safePage + 1)}
-            className="rounded border border-amber-900/30 bg-white/40 px-4 py-2 text-base text-amber-950 transition hover:bg-amber-50 disabled:opacity-40">
+            className="hover:bg-petal-50 rounded border border-amber-900/30 bg-white/40 px-4 py-2 text-base text-amber-950 transition disabled:opacity-40">
             다음
           </button>
         </div>
@@ -1210,7 +1263,7 @@ export default function BookManagementList({
                 aria-label="라벨 선택 해제"
                 disabled={labelBooks.length === 0}
                 onClick={() => setSelectedCopies(new Map())}
-                className="min-h-11 rounded border border-amber-900/25 bg-white px-4 py-2 text-base text-amber-950 hover:bg-amber-50 disabled:opacity-50">
+                className="hover:bg-petal-50 min-h-11 rounded border border-amber-900/25 bg-white px-4 py-2 text-base text-amber-950 disabled:opacity-50">
                 전체 해제
               </button>
               <button
@@ -1232,7 +1285,7 @@ export default function BookManagementList({
                 <table
                   aria-label="선택한 도서"
                   className="w-full table-fixed text-left">
-                  <thead className="border-b border-amber-900/15 bg-amber-50 text-sm text-amber-900">
+                  <thead className="bg-petal-200 border-b border-amber-900/15 text-sm text-amber-900">
                     <tr>
                       <th
                         scope="col"
@@ -1249,7 +1302,7 @@ export default function BookManagementList({
                   </thead>
                   <tbody className="divide-y divide-amber-900/15">
                     {labelBooks.map((book) => (
-                      <tr key={book.copyId} className="hover:bg-amber-50/50">
+                      <tr key={book.copyId} className="hover:bg-petal-50">
                         <td className="px-2 py-2 font-mono text-sm wrap-anywhere text-amber-800 sm:px-4">
                           {book.regNo}
                         </td>
@@ -1262,7 +1315,7 @@ export default function BookManagementList({
                             title="선택 해제"
                             aria-label={`${book.regNo} 선택 해제`}
                             onClick={() => selectCopy(book, false)}
-                            className="grid size-11 place-items-center rounded text-amber-900 hover:bg-amber-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-red-900">
+                            className="hover:bg-petal-100 grid size-11 place-items-center rounded text-amber-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-red-900">
                             <X aria-hidden="true" className="h-4 w-4" />
                           </button>
                         </td>

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { Suspense } from 'react';
 
 import { getImageProps } from 'next/image';
@@ -9,17 +11,74 @@ import {
   type BookCardData,
 } from '@/components/BookCard';
 import HeroSectionContent from '@/components/HeroSectionContent';
+import { loanDay } from '@/lib/mypage';
 import { supabaseServer } from '@/utils/supabase/server';
 
 const SECTION_SIZE = 6;
+const HOME_FIELDS =
+  'id, title, author, coverUrl:cover_url, book_copies!inner()';
+
+async function dailyBooks(day: string): Promise<BookCardData[]> {
+  // Use the catalog at midnight so new registrations don't reshuffle today's picks.
+  const { data: last, error } = await supabaseServer
+    .from('books')
+    .select('id')
+    .lt('created_at', day + 'T00:00:00+09:00')
+    .order('id', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) console.error('Daily book range failed', error.code);
+
+  const picks: BookCardData[] = [];
+  if (last) {
+    // Sample more IDs than needed to allow for deleted books and missing copies.
+    const ids = new Set(
+      Array.from({ length: SECTION_SIZE * 5 }, (_, index) => {
+        const hash = createHash('sha256')
+          .update(day + ':' + index)
+          .digest();
+        return hash.readUInt32BE(0) % (Number(last.id) + 1);
+      }),
+    );
+    const { data, error } = await supabaseServer
+      .from('books')
+      .select(HOME_FIELDS)
+      .in('id', [...ids]);
+    if (error) console.error('Daily book lookup failed', error.code);
+    const byId = new Map(data?.map((book) => [book.id, book]));
+    for (const id of ids) {
+      const book = byId.get(id);
+      if (book) picks.push(book);
+      if (picks.length === SECTION_SIZE) return picks;
+    }
+  }
+
+  // Fill any gaps even for small or sparsely numbered catalogs.
+  const { data, error: fillError } = await supabaseServer
+    .from('books')
+    .select(HOME_FIELDS)
+    .order('id')
+    .limit(SECTION_SIZE * 5);
+  if (fillError) console.error('Daily book fill failed', fillError.code);
+  const extras = (data ?? [])
+    .filter((book) => !picks.some((pick) => pick.id === book.id))
+    .map((book) => ({
+      book,
+      rank: createHash('sha256')
+        .update(day + ':fill:' + book.id)
+        .digest()
+        .readUInt32BE(0),
+    }))
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ book }) => book);
+  return [...picks, ...extras].slice(0, SECTION_SIZE);
+}
 
 async function getHomeBooks(
   section: 'recommended' | 'new',
 ): Promise<BookCardData[]> {
   // Only require a matching copy; cards don't need a list of copy IDs.
-  const query = supabaseServer
-    .from('books')
-    .select('id, title, author, coverUrl:cover_url, book_copies!inner()');
+  const query = supabaseServer.from('books').select(HOME_FIELDS);
   if (section === 'recommended') query.eq('is_recommended', true);
 
   const { data, error } = await query
@@ -28,6 +87,9 @@ async function getHomeBooks(
     .limit(SECTION_SIZE);
 
   if (error) console.error('Home book query failed', section, error.code);
+  if (section === 'recommended' && !error && !data?.length) {
+    return dailyBooks(loanDay(new Date().toISOString()));
+  }
   return data ?? [];
 }
 

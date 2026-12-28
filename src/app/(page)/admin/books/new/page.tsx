@@ -428,11 +428,11 @@ function ScannedBookTable({
                               className="h-14 w-10 rounded-sm object-cover"
                             />
                           ) : (
-                            <div className="h-14 w-10 rounded-sm bg-amber-100" />
+                            <div className="bg-petal-200 h-14 w-10 rounded-sm" />
                           )}
                         </div>
                         <div className="flex flex-col items-start gap-2">
-                          <label className="flex cursor-pointer items-center gap-1.5 rounded border border-amber-900/20 bg-white/50 px-2 py-1.5 text-sm text-amber-950 focus-within:ring-2 focus-within:ring-amber-900/30 hover:bg-amber-50">
+                          <label className="hover:bg-petal-50 flex cursor-pointer items-center gap-1.5 rounded border border-amber-900/20 bg-white/50 px-2 py-1.5 text-sm text-amber-950 focus-within:ring-2 focus-within:ring-amber-900/30">
                             <ImagePlus className="h-4 w-4" aria-hidden="true" />
                             표지 선택
                             <input
@@ -547,7 +547,7 @@ function ScannedBookTable({
                             isLookingUp && lookupVariables?.bookId === book.id
                           }
                           onClick={() => handleLookup(book)}
-                          className="shrink-0 rounded border border-amber-900/30 bg-white/50 px-2 py-1.5 text-xs whitespace-nowrap text-amber-950 transition hover:bg-amber-50 disabled:opacity-50">
+                          className="hover:bg-petal-50 shrink-0 rounded border border-amber-900/30 bg-white/50 px-2 py-1.5 text-xs whitespace-nowrap text-amber-950 transition disabled:opacity-50">
                           {isLookingUp && lookupVariables?.bookId === book.id
                             ? '조회중'
                             : '조회'}
@@ -560,7 +560,7 @@ function ScannedBookTable({
                               setLookupBookId(null);
                               setLookupResult(null);
                             }}
-                            className="shrink-0 rounded border border-amber-900/30 bg-white/50 px-2 py-1.5 text-xs whitespace-nowrap text-amber-950 transition hover:bg-amber-50">
+                            className="hover:bg-petal-50 shrink-0 rounded border border-amber-900/30 bg-white/50 px-2 py-1.5 text-xs whitespace-nowrap text-amber-950 transition">
                             조회 취소
                           </button>
                         )}
@@ -729,7 +729,7 @@ function ScannedBookTable({
                         type="button"
                         aria-label="목록에서 삭제"
                         onClick={() => onRemove(book.id)}
-                        className="text-amber-600 hover:text-red-800">
+                        className="text-petal-600 hover:text-red-800">
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </td>
@@ -1113,7 +1113,7 @@ function BookRegisterContent() {
             </div>
           )}
           {submitResult.coverWarnings.length > 0 && (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 px-5 py-3 text-base text-amber-800">
+            <div className="border-petal-400 border-l-petal-600 bg-petal-200 text-petal-800 rounded-lg border border-l-4 px-5 py-3 text-base">
               {submitResult.coverWarnings.map((w) => (
                 <p key={w}>{w}</p>
               ))}
@@ -1148,7 +1148,7 @@ function BookRegisterContent() {
               type="file"
               accept=".xlsx,.xls,.csv"
               onChange={handleFileChange}
-              className="block w-full text-base text-amber-950 file:mr-4 file:rounded file:border-0 file:bg-amber-100 file:px-4 file:py-2.5 file:text-base file:font-medium file:text-amber-900 hover:file:bg-amber-200"
+              className="file:bg-petal-200 file:text-petal-900 hover:file:bg-petal-300 block w-full text-base text-amber-950 file:mr-4 file:rounded file:border-0 file:px-4 file:py-2.5 file:text-base file:font-medium"
             />
             <p className="mt-2 text-sm text-amber-800">
               열 순서: 등록번호, 제목, 분류코드, 저자기호, 권차, 시리즈명, 저자,
@@ -1209,7 +1209,7 @@ function BookRegisterContent() {
             aria-label="목록 초기화"
             disabled={entries.length === 0 || isSubmitting}
             onClick={handleReset}
-            className="inline-flex items-center justify-center gap-2 rounded border border-amber-900/20 bg-white/50 px-4 py-3 text-lg font-medium text-amber-950 transition hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900 disabled:opacity-50 sm:px-6">
+            className="hover:bg-petal-50 inline-flex items-center justify-center gap-2 rounded border border-amber-900/20 bg-white/50 px-4 py-3 text-lg font-medium text-amber-950 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900 disabled:opacity-50 sm:px-6">
             <RotateCcw className="h-5 w-5" aria-hidden="true" />
             초기화
           </button>

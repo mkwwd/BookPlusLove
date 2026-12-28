@@ -46,7 +46,7 @@ export default function FindPasswordForm() {
           return;
         sendResetEmail();
       }}>
-      <p className="rounded-md bg-amber-50 px-4 py-3 text-base leading-relaxed break-keep text-amber-950">
+      <p className="border-petal-600 bg-petal-200 text-petal-800 rounded-md border-l-4 px-4 py-3 text-base leading-relaxed break-keep">
         이메일을 등록하지 않으신 분은 <strong>도서관 관리자</strong>에게 문의해
         주세요.
       </p>

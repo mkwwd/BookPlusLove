@@ -123,7 +123,7 @@ export default function IsbnCompareModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded border border-amber-900/30 bg-white px-5 py-2.5 text-base font-medium text-amber-950 transition hover:bg-amber-50">
+            className="hover:bg-petal-50 rounded border border-amber-900/30 bg-white px-5 py-2.5 text-base font-medium text-amber-950 transition">
             취소
           </button>
           <button
@@ -142,7 +142,7 @@ export default function IsbnCompareModal({
           <button
             type="button"
             onClick={handleBulkSelect}
-            className="rounded border border-amber-900/30 bg-white px-3 py-1.5 text-xs font-medium text-amber-950 transition hover:bg-amber-50">
+            className="hover:bg-petal-50 rounded border border-amber-900/30 bg-white px-3 py-1.5 text-xs font-medium text-amber-950 transition">
             일괄 도서관 선택
           </button>
         </div>
@@ -165,7 +165,7 @@ export default function IsbnCompareModal({
                     className={`flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded border p-2 ${
                       fieldSelection[key] === 'nationalLibrary'
                         ? 'border-red-900 bg-red-50'
-                        : 'border-amber-900/20 bg-white/50 hover:bg-amber-50'
+                        : 'hover:bg-petal-50 border-amber-900/20 bg-white/50'
                     }`}>
                     <input
                       type="radio"
@@ -202,7 +202,7 @@ export default function IsbnCompareModal({
                   className={`flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded border p-2 ${
                     fieldSelection[key] === 'none'
                       ? 'border-red-900 bg-red-50'
-                      : 'border-amber-900/20 bg-white/50 hover:bg-amber-50'
+                      : 'hover:bg-petal-50 border-amber-900/20 bg-white/50'
                   }`}>
                   <input
                     type="radio"

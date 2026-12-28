@@ -88,8 +88,8 @@ export default function AdminNav() {
                   onClick={() => setOpen(false)}
                   className={`flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm ${
                     isItemActive(href)
-                      ? 'border-red-900/30 bg-amber-50 text-red-900'
-                      : 'border-amber-900/20 text-amber-950 hover:bg-amber-50'
+                      ? 'bg-petal-300 border-red-900/50 text-red-900'
+                      : 'hover:bg-petal-50 border-amber-900/20 text-amber-950'
                   }`}>
                   <Icon className="h-4 w-4" />
                   {label}

@@ -189,7 +189,7 @@ export default async function BookDetailPage({
             <div className="mx-auto w-40 shrink-0 sm:mx-0 sm:w-56">
               <BookShape coverUrl={book.coverUrl} title={book.title}>
                 <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-amber-950 to-amber-900">
-                  <span className="font-serif text-5xl font-bold text-amber-100/40">
+                  <span className="text-petal-100/40 font-serif text-5xl font-bold">
                     ?
                   </span>
                 </div>

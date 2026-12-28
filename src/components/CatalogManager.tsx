@@ -53,7 +53,7 @@ interface Entry {
 const inputClass =
   'w-full rounded border border-amber-900/25 bg-white px-3 py-2.5 text-base text-amber-950 disabled:bg-gray-100';
 const iconClass =
-  'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded border border-amber-900/20 text-amber-900 hover:bg-amber-50 disabled:opacity-40';
+  'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded border border-amber-900/20 text-amber-900 hover:bg-petal-50 disabled:opacity-40';
 const glassIconClass =
   'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded hover:bg-black/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent';
 const PAGE_SIZE = 25;

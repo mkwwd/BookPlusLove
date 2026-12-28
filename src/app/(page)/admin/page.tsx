@@ -1,27 +1,32 @@
 import { BookPlus, BookText, Handshake, Megaphone, Users } from 'lucide-react';
 import Link from 'next/link';
 
+import { recentRegistrationStart } from '@/lib/bookCopy';
+import { loanDay } from '@/lib/mypage';
 import { supabaseServer } from '@/utils/supabase/server';
 
-const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-
 async function getStats() {
-  const weekAgo = new Date(Date.now() - ONE_WEEK_MS).toISOString();
+  const weekAgo = recentRegistrationStart();
+  const today = loanDay(new Date().toISOString());
+  const openLoans = () =>
+    supabaseServer
+      .from('loans')
+      .select('id', { count: 'exact', head: true })
+      .is('returned_at', null);
 
   const [
     { count: totalMembers },
     { count: totalBooks },
     { count: onLoan },
+    { count: overdue },
     { count: newThisWeek },
   ] = await Promise.all([
     supabaseServer.from('users').select('*', { count: 'exact', head: true }),
     supabaseServer
       .from('book_copies')
       .select('*', { count: 'exact', head: true }),
-    supabaseServer
-      .from('book_copies')
-      .select('*', { count: 'exact', head: true })
-      .eq('status', '대여중'),
+    openLoans().or('due_at.is.null,due_at.gte.' + today),
+    openLoans().lt('due_at', today),
     supabaseServer
       .from('book_copies')
       .select('*', { count: 'exact', head: true })
@@ -32,6 +37,7 @@ async function getStats() {
     totalMembers: totalMembers ?? 0,
     totalBooks: totalBooks ?? 0,
     onLoan: onLoan ?? 0,
+    overdue: overdue ?? 0,
     newThisWeek: newThisWeek ?? 0,
   };
 }
@@ -67,11 +73,28 @@ export default async function AdminDashboardPage() {
   const stats = await getStats();
 
   const STATS = [
-    { label: '전체 회원', value: `${stats.totalMembers}명`, icon: Users },
-    { label: '전체 도서', value: `${stats.totalBooks}권`, icon: BookText },
-    { label: '대출 중', value: `${stats.onLoan}건`, icon: Handshake },
+    {
+      label: '전체 회원',
+      value: `${stats.totalMembers}명`,
+      icon: Users,
+      href: '/admin/members',
+    },
+    {
+      label: '전체 도서',
+      value: `${stats.totalBooks}권`,
+      icon: BookText,
+      href: '/admin/books',
+    },
+    {
+      label: '대출 중',
+      value: `${stats.onLoan}건`,
+      icon: Handshake,
+      href: '/admin/loans?status=대여중#loan-list',
+      overdue: stats.overdue,
+    },
     {
       label: '이번 주 신규 등록',
+      href: '/admin/books?view=recent',
       value: `${stats.newThisWeek}권`,
       icon: BookPlus,
     },
@@ -82,14 +105,20 @@ export default async function AdminDashboardPage() {
       <h2 className="font-serif text-3xl text-amber-950">대시보드</h2>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {STATS.map(({ label, value, icon: Icon }) => (
-          <div
+        {STATS.map(({ label, value, icon: Icon, href, overdue }) => (
+          <Link
             key={label}
-            className="rounded-lg border border-amber-900/20 bg-white/40 p-5 shadow-sm backdrop-blur-sm">
+            href={href}
+            className="hover:bg-petal-50 relative rounded-lg border border-amber-900/20 bg-white/40 p-4 shadow-sm backdrop-blur-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-900 sm:p-5">
             <Icon className="h-5 w-5 text-red-900" />
             <p className="mt-3 text-base text-amber-800">{label}</p>
             <p className="mt-1 text-2xl font-medium text-amber-950">{value}</p>
-          </div>
+            {overdue ? (
+              <span className="absolute top-3 right-2 rounded bg-red-100 px-2 py-1 text-xs font-medium text-red-800 sm:top-4 sm:right-5 sm:text-sm">
+                연체 {overdue}건
+              </span>
+            ) : null}
+          </Link>
         ))}
       </div>
 
@@ -98,7 +127,7 @@ export default async function AdminDashboardPage() {
           <Link
             key={href}
             href={href}
-            className="rounded-lg border border-amber-900/20 bg-white/40 p-6 shadow-sm backdrop-blur-sm transition hover:bg-amber-50">
+            className="hover:bg-petal-50 rounded-lg border border-amber-900/20 bg-white/40 p-6 shadow-sm backdrop-blur-sm transition">
             <Icon className="h-6 w-6 text-red-900" />
             <p className="mt-3 text-lg font-medium text-amber-950">{label}</p>
             <p className="mt-1 text-base text-amber-800">{description}</p>

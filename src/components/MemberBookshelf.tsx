@@ -75,7 +75,7 @@ function HistoryDialog({
           autoFocus
           aria-label="반납 기록 닫기"
           onClick={() => dialogRef.current?.close()}
-          className="grid size-11 place-items-center rounded text-amber-950 hover:bg-amber-50">
+          className="hover:bg-petal-50 grid size-11 place-items-center rounded text-amber-950">
           <X aria-hidden="true" className="size-5" />
         </button>
       </div>
@@ -176,7 +176,7 @@ export default function MemberBookshelf({
                 type="button"
                 aria-pressed={mode === value}
                 onClick={() => setMode(value)}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded px-2.5 text-sm whitespace-nowrap text-amber-950 hover:bg-amber-50 aria-pressed:bg-red-900 aria-pressed:text-white">
+                className="hover:bg-petal-50 inline-flex min-h-11 items-center gap-1.5 rounded px-2.5 text-sm whitespace-nowrap text-amber-950 aria-pressed:bg-red-900 aria-pressed:text-white">
                 <Icon aria-hidden="true" className="size-4" />
                 {label}
               </button>
@@ -245,7 +245,7 @@ export default function MemberBookshelf({
                     type="button"
                     aria-haspopup="dialog"
                     onClick={() => setSelected({ item, source: null })}
-                    className="flex min-h-16 w-full items-center gap-3 px-3 py-3 text-left hover:bg-amber-50 sm:px-4">
+                    className="hover:bg-petal-50 flex min-h-16 w-full items-center gap-3 px-3 py-3 text-left sm:px-4">
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium wrap-anywhere break-keep text-amber-950">
                         {title}

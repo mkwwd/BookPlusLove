@@ -77,7 +77,7 @@ export default function ParishSearchModal({
             type="button"
             onClick={onClose}
             aria-label="닫기"
-            className="text-amber-600 hover:text-amber-950">
+            className="text-petal-600 hover:text-amber-950">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -129,7 +129,7 @@ export default function ParishSearchModal({
                 <button
                   type="button"
                   onClick={() => onSelect(parish)}
-                  className="w-full px-5 py-3 text-left text-base text-amber-950 hover:bg-amber-50">
+                  className="hover:bg-petal-50 w-full px-5 py-3 text-left text-base text-amber-950">
                   {parish.name}
                 </button>
               </li>

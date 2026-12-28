@@ -345,7 +345,7 @@ export default function ManualBookEntryForm({
           <button
             type="button"
             onClick={() => setIsCameraOpen(true)}
-            className="mt-3 flex items-center gap-1.5 rounded border border-amber-900/30 bg-white/50 px-4 py-2.5 text-base text-amber-950 transition hover:bg-amber-50">
+            className="hover:bg-petal-50 mt-3 flex items-center gap-1.5 rounded border border-amber-900/30 bg-white/50 px-4 py-2.5 text-base text-amber-950 transition">
             <ScanLine className="h-4 w-4" />
             카메라로 스캔
           </button>
@@ -513,7 +513,7 @@ export default function ManualBookEntryForm({
             <button
               type="button"
               onClick={handleAutoGenerateAuthorCode}
-              className="shrink-0 rounded border border-amber-900/30 bg-white/50 px-4 py-2.5 text-base text-amber-950 transition hover:bg-amber-50">
+              className="hover:bg-petal-50 shrink-0 rounded border border-amber-900/30 bg-white/50 px-4 py-2.5 text-base text-amber-950 transition">
               자동생성
             </button>
           </div>
@@ -549,7 +549,7 @@ export default function ManualBookEntryForm({
                         e.preventDefault();
                         handleSelectDonor(donor);
                       }}
-                      className="block w-full px-4 py-2 text-left text-base hover:bg-amber-50">
+                      className="hover:bg-petal-50 block w-full px-4 py-2 text-left text-base">
                       {donor.name}
                       {donor.phone && (
                         <span className="ml-2 text-sm text-amber-700/70">
@@ -638,7 +638,7 @@ export default function ManualBookEntryForm({
         <button
           type="button"
           onClick={handleResetManualForm}
-          className="rounded border border-amber-900/30 bg-white px-5 py-2.5 text-base font-medium text-amber-950 transition hover:bg-amber-50">
+          className="hover:bg-petal-50 rounded border border-amber-900/30 bg-white px-5 py-2.5 text-base font-medium text-amber-950 transition">
           초기화
         </button>
         <button
