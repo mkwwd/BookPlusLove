@@ -1,14 +1,16 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Barcode, ScanLine, Search, SquarePen } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
 
 import MemberRegisterForm from '@/components/MemberRegisterForm';
 import Modal from '@/components/Modal';
 import { useHorizontalWheel } from '@/hooks/useHorizontalWheel';
 import { categoryGroupLabel } from '@/lib/bookCategory';
+import { BOOK_COPY_STATUS_STYLE } from '@/lib/bookCopy';
 import {
   loanDates,
   loanStatuses,
@@ -27,9 +29,9 @@ import ManualBookEntryForm, {
 } from '../books/new/ManualBookEntryForm';
 
 const STATUS_STYLE: Record<string, string> = {
-  대여중: 'bg-yellow-100 text-yellow-800',
+  대여중: BOOK_COPY_STATUS_STYLE.대여중,
   연체중: 'bg-red-100 text-red-800',
-  반납완료: 'bg-green-100 text-green-800',
+  반납완료: 'bg-blue-100 text-blue-800',
 };
 
 interface CopyInfo {
@@ -165,7 +167,7 @@ function BorrowerPicker({
                     e.preventDefault();
                     handleSelect(borrower);
                   }}
-                  className="block w-full px-4 py-2 text-left text-base hover:bg-amber-50">
+                  className="hover:bg-petal-50 block w-full px-4 py-2 text-left text-base">
                   {borrower.name}
                   {borrower.phone && (
                     <span className="ml-2 text-sm text-amber-700/70">
@@ -307,7 +309,7 @@ function LoanManageModal({
           type="button"
           disabled={isUnreturning}
           onClick={() => unreturn()}
-          className="w-full rounded border border-amber-900/30 bg-white px-5 py-2.5 text-base font-medium text-amber-950 transition hover:bg-amber-50 disabled:opacity-50">
+          className="hover:bg-petal-50 w-full rounded border border-amber-900/30 bg-white px-5 py-2.5 text-base font-medium text-amber-950 transition disabled:opacity-50">
           {isUnreturning ? '되돌리는 중...' : '대출중으로 되돌리기'}
         </button>
       </div>
@@ -334,13 +336,13 @@ function LoanManageModal({
           <button
             type="button"
             onClick={() => bumpDueAt(1)}
-            className="rounded border border-amber-900/20 px-3 py-1.5 text-sm text-amber-800 transition hover:bg-amber-50">
+            className="hover:bg-petal-50 rounded border border-amber-900/20 px-3 py-1.5 text-sm text-amber-800 transition">
             +1일
           </button>
           <button
             type="button"
             onClick={() => bumpDueAt(7)}
-            className="rounded border border-amber-900/20 px-3 py-1.5 text-sm text-amber-800 transition hover:bg-amber-50">
+            className="hover:bg-petal-50 rounded border border-amber-900/20 px-3 py-1.5 text-sm text-amber-800 transition">
             +7일
           </button>
         </div>
@@ -368,7 +370,7 @@ function LoanManageModal({
           type="button"
           disabled={isReturning}
           onClick={() => processReturn()}
-          className="w-full rounded border border-amber-900/30 bg-white px-5 py-2.5 text-base font-medium text-amber-950 transition hover:bg-amber-50 disabled:opacity-50">
+          className="hover:bg-petal-50 w-full rounded border border-amber-900/30 bg-white px-5 py-2.5 text-base font-medium text-amber-950 transition disabled:opacity-50">
           {isReturning ? '반납 처리 중...' : '반납 처리'}
         </button>
       </div>
@@ -377,6 +379,22 @@ function LoanManageModal({
 }
 
 export default function AdminLoansPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoansContent />
+    </Suspense>
+  );
+}
+
+function LoansContent() {
+  const status = useSearchParams().get('status');
+  const statusFilter = loanStatuses.find((key) => key === status) ?? 'all';
+  function setStatusFilter(next: LoanStatus) {
+    const url = new URL(window.location.href);
+    if (next === 'all') url.searchParams.delete('status');
+    else url.searchParams.set('status', next);
+    window.history.replaceState(null, '', url);
+  }
   const [regNoInput, setRegNoInput] = useState('');
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);
@@ -385,7 +403,6 @@ export default function AdminLoansPage() {
     useState<SelectedBorrower | null>(null);
   const [searchText, setSearchText] = useState('');
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<LoanStatus>('all');
   const [date, setDate] = useState<LoanDate>('loaned_at');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
@@ -654,7 +671,7 @@ export default function AdminLoansPage() {
           <button
             type="button"
             onClick={() => setIsCameraOpen(true)}
-            className="mt-3 flex items-center gap-1.5 rounded border border-amber-900/30 bg-white/50 px-4 py-2.5 text-base text-amber-950 transition hover:bg-amber-50">
+            className="hover:bg-petal-50 mt-3 flex items-center gap-1.5 rounded border border-amber-900/30 bg-white/50 px-4 py-2.5 text-base text-amber-950 transition">
             <ScanLine className="h-4 w-4" />
             카메라로 스캔
           </button>
@@ -676,7 +693,7 @@ export default function AdminLoansPage() {
         )}
 
         {scanResult?.status === 'not_found' && (
-          <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-5 py-3 text-base text-amber-800">
+          <div className="border-petal-400 border-l-petal-600 bg-petal-200 text-petal-800 mt-4 rounded-lg border border-l-4 px-5 py-3 text-base">
             <p>
               등록번호 &quot;{scanResult.regNo}&quot;는 등록되지 않은 책이에요.
             </p>
@@ -760,7 +777,7 @@ export default function AdminLoansPage() {
         )}
       </div>
 
-      <div className="space-y-3">
+      <div id="loan-list" className="scroll-mt-40 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="기간 기준"
@@ -801,7 +818,7 @@ export default function AdminLoansPage() {
                 key={label}
                 aria-pressed={start === from && end === to}
                 onClick={() => changeRange(from, to)}
-                className="min-h-10 rounded border border-amber-900/20 bg-white px-2.5 text-sm text-amber-950 hover:bg-amber-50 aria-pressed:border-red-900 aria-pressed:bg-red-50 aria-pressed:text-red-900">
+                className="hover:bg-petal-50 min-h-10 rounded border border-amber-900/20 bg-white px-2.5 text-sm text-amber-950 aria-pressed:border-red-900 aria-pressed:bg-red-50 aria-pressed:text-red-900">
                 {label}
               </button>
             ))}
@@ -826,7 +843,7 @@ export default function AdminLoansPage() {
                 className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
                   statusFilter === key
                     ? 'bg-red-900 text-white'
-                    : 'border border-amber-900/30 bg-white/40 text-amber-950 hover:bg-amber-50'
+                    : 'hover:bg-petal-50 border border-amber-900/30 bg-white/40 text-amber-950'
                 }`}>
                 {key === 'all' ? '전체' : key} (
                 {loansData?.statusCounts[key] ?? '-'})
@@ -916,7 +933,7 @@ export default function AdminLoansPage() {
                       type="button"
                       aria-label="관리"
                       onClick={() => setManagingLoan(loan)}
-                      className="text-amber-600 hover:text-amber-950">
+                      className="text-petal-600 hover:text-amber-950">
                       <SquarePen className="h-4 w-4" />
                     </button>
                   </td>

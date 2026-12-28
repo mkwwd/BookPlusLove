@@ -1,3 +1,4 @@
+import { recentRegistrationStart } from '@/lib/bookCopy';
 import { normalizePublicationDate } from '@/lib/publicationDate';
 import { isValidRegNo } from '@/lib/regNo';
 import { requireAdmin } from '@/utils/supabase/admin';
@@ -67,6 +68,8 @@ export async function GET(request: Request) {
   const field = params.get('field') ?? 'all';
   const recommended = params.get('recommended') === 'true';
   const sort = params.get('sort') ?? 'latest';
+  const view = params.get('view');
+  const weekAgo = recentRegistrationStart();
   const categoryCode = (params.get('category') ?? '').trim();
   if (
     !/^[1-9]\d*$/.test(pageInput) ||
@@ -105,6 +108,7 @@ export async function GET(request: Request) {
       { count: 'exact', head },
     );
     if (recommended) result = result.eq('books.is_recommended', true);
+    if (view === 'recent') result = result.gte('created_at', weekAgo);
     if (categoryCode === 'none') {
       result = result.is('books.category_code', null);
     } else if (categoryCode) {
