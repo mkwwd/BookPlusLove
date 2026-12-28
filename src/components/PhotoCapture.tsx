@@ -41,6 +41,7 @@ const secondary =
   'rounded border border-amber-900/25 px-4 py-2.5 hover:bg-amber-50';
 
 type Picture = HTMLImageElement | HTMLCanvasElement;
+export type CoverSource = File | 'camera' | { url: string };
 type Point = { x: number; y: number };
 type Actions = {
   onCapture: (file: File) => void;
@@ -50,20 +51,23 @@ type Actions = {
 export default function PhotoCapture({
   source,
   ...actions
-}: Actions & { source: File | 'camera' }) {
+}: Actions & { source: CoverSource }) {
   const [picture, setPicture] = useState<Picture | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (source === 'camera') return;
     const image = new Image();
-    const url = URL.createObjectURL(source);
+    const local = source instanceof File;
+    const url = local ? URL.createObjectURL(source) : source.url;
+    // A remote image needs CORS permission before it can be exported from canvas.
+    if (!local) image.crossOrigin = 'anonymous';
     image.onload = () => setPicture(image);
     image.onerror = () => setFailed(true);
     image.src = url;
     return () => {
       image.onload = image.onerror = null;
-      URL.revokeObjectURL(url);
+      if (local) URL.revokeObjectURL(url);
     };
   }, [source]);
 
@@ -79,7 +83,9 @@ export default function PhotoCapture({
   return (
     <p role="status" className="p-5">
       {failed
-        ? '이미지를 열 수 없습니다. 다른 파일을 선택해주세요.'
+        ? source instanceof File
+          ? '이미지를 열 수 없습니다. 다른 파일을 선택해주세요.'
+          : '현재 표지를 편집용으로 불러올 수 없습니다. 다시 고르기에서 이미지 파일을 선택해 주세요.'
         : '사진을 불러오는 중입니다.'}
     </p>
   );

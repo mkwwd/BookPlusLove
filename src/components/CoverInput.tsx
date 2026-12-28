@@ -2,19 +2,21 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import { Camera, ImagePlus, X } from 'lucide-react';
+import { Camera, Crop, ImagePlus, X } from 'lucide-react';
 
-import PhotoCapture from './PhotoCapture';
+import PhotoCapture, { type CoverSource } from './PhotoCapture';
 
 const buttonClass =
   'inline-flex items-center justify-center gap-2 rounded border border-amber-900/30 bg-white px-3 py-2.5 text-base whitespace-nowrap text-amber-950 hover:bg-amber-50';
 
 export default function CoverInput({
+  editable = false,
   url,
   preview,
   onUrlChange,
   onApply,
 }: {
+  editable?: boolean;
   url: string;
   preview: string;
   onUrlChange: (url: string) => void;
@@ -22,7 +24,7 @@ export default function CoverInput({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
-  const [source, setSource] = useState<File | 'camera' | null>(null);
+  const [source, setSource] = useState<CoverSource | null>(null);
   const [selection, setSelection] = useState(0);
   const src = preview || url.trim();
 
@@ -75,7 +77,7 @@ export default function CoverInput({
             className={buttonClass}
             onClick={() => input.current?.click()}>
             <ImagePlus size={18} />
-            파일 선택
+            {editable && src ? '표지 변경' : '파일 선택'}
           </button>
           <button
             type="button"
@@ -84,6 +86,15 @@ export default function CoverInput({
             <Camera size={18} />
             사진으로 촬영
           </button>
+          {editable && src && (
+            <button
+              type="button"
+              className={buttonClass}
+              onClick={() => setSource({ url: src })}>
+              <Crop size={18} />
+              현재 표지 편집
+            </button>
+          )}
         </div>
       </div>
       {source && (

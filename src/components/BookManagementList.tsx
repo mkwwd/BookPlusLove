@@ -186,6 +186,11 @@ function LoadedEditBookForm({
   const [coverUrl, setCoverUrl] = useState(book.coverUrl ?? '');
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState('');
+  useEffect(() => {
+    return () => {
+      if (coverPreview) URL.revokeObjectURL(coverPreview);
+    };
+  }, [coverPreview]);
   const [page, setPage] = useState(book.page ?? '');
   const [price, setPrice] = useState(book.price ?? '');
   const [pubDate, setPubDate] = useState(formatPublicationDate(book.pubDate));
@@ -253,7 +258,6 @@ function LoadedEditBookForm({
     if (values.coverUrl !== undefined) {
       setCoverUrl(values.coverUrl);
       if (coverFile) {
-        if (coverPreview) URL.revokeObjectURL(coverPreview);
         setCoverFile(null);
         setCoverPreview('');
       }
@@ -325,7 +329,6 @@ function LoadedEditBookForm({
   });
 
   const applyCoverFile = (file: File) => {
-    if (coverPreview) URL.revokeObjectURL(coverPreview);
     setCoverFile(file);
     setCoverUrl('');
     setCoverPreview(URL.createObjectURL(file));
@@ -354,6 +357,22 @@ function LoadedEditBookForm({
 
   return (
     <div className="space-y-4">
+      <CoverInput
+        editable
+        url={coverUrl}
+        preview={coverPreview}
+        onUrlChange={(value) => {
+          setCoverUrl(value);
+          setCoverFile(null);
+          setCoverPreview('');
+        }}
+        onApply={applyCoverFile}
+      />
+      {coverFile && (
+        <p className="text-sm break-all text-amber-800">
+          선택된 파일: {coverFile.name} (저장할 때 업로드됩니다)
+        </p>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className="mb-1.5 block text-base font-medium text-amber-950">
@@ -613,24 +632,6 @@ function LoadedEditBookForm({
             className="block w-full resize-y rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base font-normal focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
           />
         </label>
-        <div className="sm:col-span-2">
-          <CoverInput
-            url={coverUrl}
-            preview={coverPreview}
-            onUrlChange={(value) => {
-              setCoverUrl(value);
-              if (coverPreview) URL.revokeObjectURL(coverPreview);
-              setCoverFile(null);
-              setCoverPreview('');
-            }}
-            onApply={applyCoverFile}
-          />
-          {coverFile && (
-            <p className="mt-1.5 text-sm text-amber-800">
-              선택된 파일: {coverFile.name} (저장할 때 업로드됩니다)
-            </p>
-          )}
-        </div>
       </div>
 
       {(formError || saveError) && (
