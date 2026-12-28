@@ -38,7 +38,7 @@ function resize(
 const primary =
   'rounded bg-red-900 px-5 py-2.5 text-white hover:bg-red-800 disabled:opacity-50';
 const secondary =
-  'rounded border border-amber-900/25 px-4 py-2.5 hover:bg-amber-50';
+  'rounded border border-amber-900/25 px-4 py-2.5 hover:bg-petal-50';
 
 type Picture = HTMLImageElement | HTMLCanvasElement;
 export type CoverSource = File | 'camera' | { url: string };
@@ -390,7 +390,7 @@ function CropStage({
             type="button"
             title="왼쪽으로 90도 회전"
             aria-label="왼쪽으로 90도 회전"
-            className="rounded p-2.5 hover:bg-amber-50"
+            className="hover:bg-petal-50 rounded p-2.5"
             onClick={() => rotate(-1)}>
             <RotateCcw size={20} />
           </button>
@@ -398,7 +398,7 @@ function CropStage({
             type="button"
             title="오른쪽으로 90도 회전"
             aria-label="오른쪽으로 90도 회전"
-            className="rounded p-2.5 hover:bg-amber-50"
+            className="hover:bg-petal-50 rounded p-2.5"
             onClick={() => rotate(1)}>
             <RotateCw size={20} />
           </button>
@@ -406,7 +406,7 @@ function CropStage({
             type="button"
             title="사진 전체 보기"
             aria-label="사진 전체 보기"
-            className="rounded p-2 hover:bg-amber-50"
+            className="hover:bg-petal-50 rounded p-2"
             onClick={resetFrame}>
             <Scan size={20} />
           </button>

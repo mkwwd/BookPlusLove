@@ -7,7 +7,7 @@ import { Camera, Crop, ImagePlus, X } from 'lucide-react';
 import PhotoCapture, { type CoverSource } from './PhotoCapture';
 
 const buttonClass =
-  'inline-flex items-center justify-center gap-2 rounded border border-amber-900/30 bg-white px-3 py-2.5 text-base whitespace-nowrap text-amber-950 hover:bg-amber-50';
+  'inline-flex items-center justify-center gap-2 rounded border border-amber-900/30 bg-white px-3 py-2.5 text-base whitespace-nowrap text-amber-950 hover:bg-petal-50';
 
 export default function CoverInput({
   editable = false,
@@ -40,7 +40,7 @@ export default function CoverInput({
         표지 이미지
       </label>
       <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:gap-x-5">
-        <div className="h-24 w-16 overflow-hidden rounded-sm bg-amber-50 sm:row-span-2 sm:h-48 sm:w-36">
+        <div className="bg-petal-200 h-24 w-16 overflow-hidden rounded-sm sm:row-span-2 sm:h-48 sm:w-36">
           {src && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -108,7 +108,7 @@ export default function CoverInput({
             {source !== 'camera' && (
               <button
                 type="button"
-                className="mr-2 inline-flex items-center gap-1.5 rounded border border-amber-900/25 px-3 py-2 text-sm hover:bg-amber-50"
+                className="hover:bg-petal-50 mr-2 inline-flex items-center gap-1.5 rounded border border-amber-900/25 px-3 py-2 text-sm"
                 onClick={() => input.current?.click()}>
                 <ImagePlus size={16} />
                 다시 고르기

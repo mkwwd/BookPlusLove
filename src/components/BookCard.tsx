@@ -143,7 +143,7 @@ export function BookCardPlaceholder() {
         <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-amber-800 to-amber-950">
           <span
             aria-hidden="true"
-            className="font-serif text-5xl font-bold text-amber-100/40">
+            className="text-petal-100/40 font-serif text-5xl font-bold">
             ?
           </span>
         </div>

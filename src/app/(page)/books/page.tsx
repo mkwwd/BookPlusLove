@@ -71,7 +71,7 @@ async function SearchResults({ query, page }: { query: string; page: number }) {
       </p>
     );
   const linkStyle =
-    'rounded border border-amber-900/20 bg-white px-5 py-3 text-amber-950 hover:bg-amber-50';
+    'rounded border border-amber-900/20 bg-white px-5 py-3 text-amber-950 hover:bg-petal-50';
   return (
     <>
       <div className="divide-y divide-amber-900/10 rounded-lg border border-amber-900/10 bg-white/70 shadow-sm">

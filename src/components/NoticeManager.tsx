@@ -130,7 +130,7 @@ export default function NoticeManager() {
             <button
               type="button"
               onClick={resetForm}
-              className="flex items-center gap-1.5 rounded border border-amber-900/20 px-3 py-2 text-sm text-amber-900 hover:bg-amber-50">
+              className="hover:bg-petal-50 flex items-center gap-1.5 rounded border border-amber-900/20 px-3 py-2 text-sm text-amber-900">
               <X className="h-4 w-4" />
               취소
             </button>
@@ -215,7 +215,7 @@ export default function NoticeManager() {
       </form>
 
       <section className="overflow-hidden rounded-lg border border-amber-900/20 bg-white/40 shadow-sm backdrop-blur-sm">
-        <div className="grid grid-cols-[1fr_96px_120px_92px] border-b border-amber-900/20 bg-amber-50/70 px-5 py-3 text-base font-medium text-amber-800">
+        <div className="bg-petal-200 text-petal-800 grid grid-cols-[1fr_96px_120px_92px] border-b border-amber-900/20 px-5 py-3 text-base font-medium">
           <span>제목</span>
           <span className="text-center">상태</span>
           <span className="text-center">게시일</span>
@@ -260,7 +260,7 @@ export default function NoticeManager() {
                     type="button"
                     onClick={() => startEdit(notice)}
                     aria-label="공지사항 수정"
-                    className="rounded border border-amber-900/20 p-2 text-amber-900 hover:bg-amber-50">
+                    className="hover:bg-petal-50 rounded border border-amber-900/20 p-2 text-amber-900">
                     <SquarePen className="h-4 w-4" />
                   </button>
                   <button

@@ -311,7 +311,7 @@ export default function MemberRegisterForm({
                 setErrors((prev) => ({ ...prev, userId: error }));
                 if (!error) checkUserId();
               }}
-              className="flex shrink-0 items-center rounded border border-amber-900/20 bg-white/50 px-4 py-3 text-base text-amber-950 hover:bg-amber-50 focus:ring-2 focus:ring-amber-900/30 focus:outline-none disabled:opacity-50">
+              className="hover:bg-petal-50 flex shrink-0 items-center rounded border border-amber-900/20 bg-white/50 px-4 py-3 text-base text-amber-950 focus:ring-2 focus:ring-amber-900/30 focus:outline-none disabled:opacity-50">
               {isCheckingUserId ? '확인 중...' : '중복확인'}
             </button>
           </div>
@@ -514,7 +514,7 @@ export default function MemberRegisterForm({
                 <button
                   type="button"
                   onClick={() => setIsParishModalOpen(true)}
-                  className="flex shrink-0 items-center gap-1 rounded border border-amber-900/20 bg-white/50 px-4 py-3 text-base text-amber-950 hover:bg-amber-50 focus:ring-2 focus:ring-amber-900/30 focus:outline-none">
+                  className="hover:bg-petal-50 flex shrink-0 items-center gap-1 rounded border border-amber-900/20 bg-white/50 px-4 py-3 text-base text-amber-950 focus:ring-2 focus:ring-amber-900/30 focus:outline-none">
                   <Search className="h-4 w-4" />
                   검색
                 </button>

@@ -36,6 +36,14 @@
 }
 
 @theme inline {
+  --color-petal-50: #faefed;
+  --color-petal-100: #f7e8e6;
+  --color-petal-200: #f2dfdd;
+  --color-petal-300: #eacbc8;
+  --color-petal-400: #cb9995;
+  --color-petal-600: #945351;
+  --color-petal-800: #653232;
+  --color-petal-900: #502727;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
 }

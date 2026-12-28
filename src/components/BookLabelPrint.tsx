@@ -225,7 +225,7 @@ export default function BookLabelPrint({
             aria-label="닫기"
             title="닫기"
             onClick={() => dialog.current?.close()}
-            className="grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded text-amber-950 hover:bg-amber-50">
+            className="hover:bg-petal-50 grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded text-amber-950">
             <X aria-hidden="true" className="h-5 w-5" />
           </button>
         </div>

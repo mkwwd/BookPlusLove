@@ -28,7 +28,7 @@ import {
 
 const ROLE_STYLE: Record<string, string> = {
   ADMIN: 'bg-red-100 text-red-800',
-  USER: 'bg-amber-100 text-amber-800',
+  USER: 'bg-slate-200 text-slate-800',
 };
 
 const ROLE_LABEL: Record<string, string> = {
@@ -342,7 +342,7 @@ function MemberDetailModal({
             <button
               type="button"
               onClick={() => setIsParishModalOpen(true)}
-              className="shrink-0 rounded border border-amber-900/20 bg-white/50 px-3 py-2 text-sm text-amber-950 hover:bg-amber-50">
+              className="hover:bg-petal-50 shrink-0 rounded border border-amber-900/20 bg-white/50 px-3 py-2 text-sm text-amber-950">
               검색
             </button>
           </div>
@@ -433,13 +433,13 @@ function MemberDetailModal({
           <button
             type="button"
             onClick={() => setNewPassword(DEFAULT_RESET_PASSWORD)}
-            className="shrink-0 rounded border border-amber-900/20 bg-white/50 px-3 py-2.5 text-sm text-amber-950 hover:bg-amber-50">
+            className="hover:bg-petal-50 shrink-0 rounded border border-amber-900/20 bg-white/50 px-3 py-2.5 text-sm text-amber-950">
             초기값
           </button>
           <button
             type="button"
             onClick={() => setNewPassword(generateRandomPassword())}
-            className="shrink-0 rounded border border-amber-900/20 bg-white/50 px-3 py-2.5 text-sm text-amber-950 hover:bg-amber-50">
+            className="hover:bg-petal-50 shrink-0 rounded border border-amber-900/20 bg-white/50 px-3 py-2.5 text-sm text-amber-950">
             무작위 생성
           </button>
         </div>
@@ -613,7 +613,7 @@ export default function AdminMembersPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/admin/parishes"
-            className="flex items-center gap-1.5 rounded border border-amber-900/30 bg-white/40 px-4 py-2.5 text-base font-medium text-amber-950 transition hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-900">
+            className="hover:bg-petal-50 flex items-center gap-1.5 rounded border border-amber-900/30 bg-white/40 px-4 py-2.5 text-base font-medium text-amber-950 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-900">
             <Church aria-hidden="true" className="h-4 w-4 shrink-0" />
             본당 관리
           </Link>

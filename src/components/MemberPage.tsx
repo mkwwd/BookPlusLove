@@ -40,7 +40,7 @@ const tabs = [
 
 type Tab = (typeof tabs)[number][0];
 const action =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded border border-amber-900/25 bg-white px-3 text-sm font-medium text-amber-950 hover:bg-amber-50 disabled:opacity-60';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded border border-amber-900/25 bg-white px-3 text-sm font-medium text-amber-950 hover:bg-petal-50 disabled:opacity-60';
 const field =
   'min-h-11 w-full rounded border border-amber-900/25 bg-white px-3 py-2 text-base text-amber-950';
 const rowsClass =
@@ -604,7 +604,7 @@ export default function MemberPage({
               aria-pressed={tab === value}
               aria-controls={`member-panel-${value}`}
               onClick={() => setTab(value)}
-              className="flex min-h-12 min-w-0 flex-wrap items-center justify-center gap-x-1 border-b-2 border-transparent px-0.5 py-1 text-center text-xs break-keep text-amber-800 hover:bg-amber-50 aria-pressed:border-red-900 aria-pressed:font-semibold aria-pressed:text-red-900 sm:px-3 sm:text-base">
+              className="hover:bg-petal-50 flex min-h-12 min-w-0 flex-wrap items-center justify-center gap-x-1 border-b-2 border-transparent px-0.5 py-1 text-center text-xs break-keep text-amber-800 aria-pressed:border-red-900 aria-pressed:font-semibold aria-pressed:text-red-900 sm:px-3 sm:text-base">
               <span>{title}</span>
               {value === 'active' && !!active?.length && (
                 <span className="rounded-full bg-red-50 px-1 text-xs text-red-900 sm:px-1.5">

@@ -138,7 +138,7 @@ export default function ConsentStep({
           <span>[선택] 세례명 및 소속 본당(민감정보) 수집·이용{action}</span>
         </label>
         {needsClear && (
-          <label className="flex cursor-pointer items-start gap-3 rounded bg-amber-50 p-4 text-red-900">
+          <label className="bg-petal-200 flex cursor-pointer items-start gap-3 rounded p-4 text-red-900">
             <input
               type="checkbox"
               className="mt-1 size-5 shrink-0 accent-red-900"
