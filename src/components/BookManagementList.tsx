@@ -741,6 +741,17 @@ export default function BookManagementList({
   }, [searchText, searchQuery]);
 
   const querySearch = activeTab === 'all' ? searchQuery : '';
+
+  function updateSearchText(value: string) {
+    if (searchField === 'all' || searchField === 'reg_no') {
+      const regNo = normalizeRegNoInput(value.trim());
+      if (isValidRegNo(regNo)) {
+        setSearchText(regNo);
+        return;
+      }
+    }
+    setSearchText(value);
+  }
   const {
     data,
     isLoading,
@@ -902,8 +913,13 @@ export default function BookManagementList({
                   type="text"
                   value={searchText}
                   onChange={(e) => {
-                    setSearchText(e.target.value);
+                    if ((e.nativeEvent as InputEvent).isComposing)
+                      setSearchText(e.target.value);
+                    else updateSearchText(e.target.value);
                   }}
+                  onCompositionEnd={(e) =>
+                    updateSearchText(e.currentTarget.value)
+                  }
                   maxLength={200}
                   aria-label="도서 검색어"
                   placeholder={
