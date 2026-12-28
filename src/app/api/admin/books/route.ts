@@ -54,6 +54,7 @@ interface BookCopyRow {
 }
 
 const PAGE_SIZE = 50;
+type Match = 'exact' | 'partial' | 'text' | 'default';
 
 export async function GET(request: Request) {
   const { error } = await requireAdmin();
@@ -63,6 +64,7 @@ export async function GET(request: Request) {
   const pageInput = params.get('page') ?? '1';
   const requestedPage = Number(pageInput);
   const search = (params.get('q') ?? '').trim();
+  const field = params.get('field') ?? 'all';
   const recommended = params.get('recommended') === 'true';
   const sort = params.get('sort') ?? 'latest';
   const categoryCode = (params.get('category') ?? '').trim();
@@ -71,6 +73,7 @@ export async function GET(request: Request) {
     !Number.isSafeInteger(requestedPage) ||
     requestedPage > Math.floor(Number.MAX_SAFE_INTEGER / PAGE_SIZE) ||
     search.length > 200 ||
+    !['all', 'reg_no', 'title', 'author'].includes(field) ||
     (categoryCode !== '' &&
       categoryCode !== 'none' &&
       !/^\d{3}$/.test(categoryCode)) ||
@@ -85,12 +88,21 @@ export async function GET(request: Request) {
     );
   }
 
-  // Separate the matching embed so a registration-number match retains all book metadata.
-  const query = (page: number) => {
+  const digits = /^(?:MB)?(\d{1,6})$/i.exec(search)?.[1];
+  const exact = digits ? 'MB' + digits.padStart(6, '0') : null;
+  const ranked = field === 'all' && exact !== null;
+  if (field === 'reg_no' && search && !exact)
+    return Response.json({ books: [], total: 0, page: 1, pageSize: PAGE_SIZE });
+
+  const query = (match: Match, offset: number, size: number, head = false) => {
+    const textOnly =
+      match === 'text' ||
+      (!!search && (field === 'title' || field === 'author'));
+    const combined = match === 'default' && !!search && field === 'all';
     let result = supabaseServer.from('book_copies').select(
       `id, reg_no, status, donor_name,
-        books${recommended || categoryCode ? '!inner' : ''}(id, isbn, title, author, publisher, cover_url, page, price, pub_date, author_code, category_code, is_recommended)${search ? ', matched_books:books()' : ''}`,
-      { count: 'exact' },
+        books${recommended || categoryCode || textOnly ? '!inner' : ''}(id, isbn, title, author, publisher, cover_url, page, price, pub_date, author_code, category_code, is_recommended)${combined ? ', matched_books:books()' : ''}`,
+      { count: 'exact', head },
     );
     if (recommended) result = result.eq('books.is_recommended', true);
     if (categoryCode === 'none') {
@@ -98,18 +110,32 @@ export async function GET(request: Request) {
     } else if (categoryCode) {
       result = result.eq('books.category_code', categoryCode);
     }
-    if (search) {
+    if (match === 'exact') {
+      result = result.eq('reg_no', exact);
+    } else if (match === 'partial') {
+      result = result.neq('reg_no', exact).filter('reg_no', 'imatch', search);
+    } else if (search) {
       // A quoted, escaped regex preserves literal %, _, * and filter punctuation.
       const pattern = JSON.stringify(
         search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
       );
-      result = result
-        .or(`title.imatch.${pattern},author.imatch.${pattern}`, {
-          referencedTable: 'matched_books',
-        })
-        .or(`reg_no.imatch.${pattern},matched_books.not.is.null`);
+      const textFilter =
+        field === 'title' || field === 'author'
+          ? `${field}.imatch.${pattern}`
+          : `title.imatch.${pattern},author.imatch.${pattern}`;
+      result = result.or(textFilter, {
+        referencedTable: combined ? 'matched_books' : 'books',
+      });
+      if (combined)
+        result = result.or(
+          `reg_no.imatch.${pattern},matched_books.not.is.null`,
+        );
+      // A book can also match by title or author. Only return each copy once.
+      if (match === 'text')
+        result = result.or(
+          `reg_no.is.null,and(reg_no.neq.${exact},reg_no.not.imatch.${pattern})`,
+        );
     }
-    const offset = (page - 1) * PAGE_SIZE;
     let listQuery = result;
     if (sort === 'category') {
       // Order the copies by their related book, not just the embedded object.
@@ -128,23 +154,51 @@ export async function GET(request: Request) {
         : listQuery
             .order('reg_no', { ascending: true, nullsFirst: false })
             .order('id', { ascending: true });
-    return listQuery
-      .range(offset, offset + PAGE_SIZE - 1)
-      .returns<BookCopyRow[]>();
+    return listQuery.range(offset, offset + size - 1).returns<BookCopyRow[]>();
+  };
+
+  const loadPage = async (page: number) => {
+    const offset = (page - 1) * PAGE_SIZE;
+    if (!ranked)
+      return query(
+        field === 'reg_no' && search ? 'exact' : 'default',
+        offset,
+        PAGE_SIZE,
+      );
+
+    // Translate the global page into ranges in the three disjoint result sets.
+    const groups = ['exact', 'partial', 'text'] as const;
+    const first = await Promise.all(
+      groups.map((group) => query(group, 0, PAGE_SIZE, page > 1)),
+    );
+    const failure = first.find((part) => part.error);
+    if (failure) return failure;
+    let count = 0;
+    const chunks = groups.map((group, i) => {
+      const start = count;
+      count += first[i].count ?? 0;
+      if (page === 1) return first[i];
+      const from = Math.max(offset, start);
+      const to = Math.min(offset + PAGE_SIZE, count);
+      return from < to ? query(group, from - start, to - from) : first[i];
+    });
+    const parts = await Promise.all(chunks);
+    const data = parts.flatMap((part) => part.data ?? []).slice(0, PAGE_SIZE);
+    return parts.find((part) => part.error) ?? { ...first[0], data, count };
   };
 
   let page = requestedPage;
-  let result = await query(page);
+  let result = await loadPage(page);
   // PostgREST returns 416 for an offset past the last row after a deletion.
   if (
     page > 1 &&
     (result.status === 416 || (!result.error && !result.data?.length))
   ) {
-    const first = await query(1);
+    const first = await loadPage(1);
     if (first.error)
       return Response.json({ error: first.error.message }, { status: 500 });
     page = Math.max(1, Math.ceil((first.count ?? 0) / PAGE_SIZE));
-    result = page === 1 ? first : await query(page);
+    result = page === 1 ? first : await loadPage(page);
   }
   const { data, error: listError, count } = result;
   const total = count ?? 0;
