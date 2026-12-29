@@ -1,43 +1,33 @@
+'use client';
+
+import type { MouseEvent } from 'react';
+
 import Link from 'next/link';
 
 import { BookShape } from '@/components/BookCard';
+import { BookPrint } from '@/components/BookDetailView';
 import {
   BOOK_COPY_STATUS_STYLE,
   buildCallNumber,
   LIBRARY_NAME,
 } from '@/lib/bookCopy';
+import type { BookDetail } from '@/lib/bookDetail';
+import { openBook } from '@/lib/bookNavigation';
 import { formatPublicationDate } from '@/lib/publicationDate';
-
-export interface BookSearchResultCopy {
-  id: number;
-  regNo: string;
-  status: string;
-}
-
-export interface BookSearchResultData {
-  id: number;
-  title: string;
-  author: string | null;
-  publisher: string | null;
-  coverUrl: string | null;
-  pubDate: string | null;
-  categoryCode: string | null;
-  authorCode: string | null;
-  copies: BookSearchResultCopy[];
-}
 
 export function BookSearchResultRow({
   book,
-  searchQuery,
-  page,
+  resultUrl,
   eager,
 }: {
-  book: BookSearchResultData;
-  searchQuery: string;
-  page: number;
+  book: BookDetail;
+  resultUrl: string;
   eager: boolean;
 }) {
-  const detailHref = `/books/${book.id}?from=search&q=${encodeURIComponent(searchQuery)}&page=${page}`;
+  const source = 'search-' + book.id;
+  const detailHref = `${resultUrl}&book=${source}`;
+  const open = (event: MouseEvent<HTMLAnchorElement>) =>
+    openBook(event, source);
   const publicationDate = formatPublicationDate(book.pubDate);
   const callNumber = buildCallNumber(book.categoryCode, book.authorCode);
 
@@ -46,18 +36,27 @@ export function BookSearchResultRow({
       <Link
         prefetch={false}
         href={detailHref}
-        className="mx-auto w-24 shrink-0 sm:mx-0">
+        aria-haspopup="dialog"
+        onClick={open}
+        className="mx-auto w-24 shrink-0 self-start sm:mx-0"
+        aria-label={`${book.title} 상세보기`}>
         <BookShape
+          originId={source}
           title={book.title}
           coverUrl={book.coverUrl}
           loading={eager ? 'eager' : 'lazy'}>
-          <div className="h-full w-full bg-amber-950" />
+          <BookPrint book={book} />
         </BookShape>
       </Link>
 
       <div className="min-w-0 flex-1">
         <h2 className="text-2xl leading-tight font-bold break-keep text-red-900 sm:text-3xl">
-          <Link prefetch={false} href={detailHref} className="hover:underline">
+          <Link
+            prefetch={false}
+            href={detailHref}
+            aria-haspopup="dialog"
+            onClick={open}
+            className="hover:underline">
             {book.title}
           </Link>
         </h2>
@@ -97,7 +96,7 @@ export function BookSearchResultRow({
                       {callNumber || '-'}
                     </td>
                     <td className="py-3 pr-4 text-amber-950/80 tabular-nums">
-                      {copy.regNo}
+                      {copy.reg_no}
                     </td>
                     <td className="py-3">
                       <span

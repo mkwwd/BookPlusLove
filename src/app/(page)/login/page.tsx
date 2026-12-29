@@ -32,7 +32,9 @@ export default function Page1Login() {
     onSuccess: () => {
       // Full navigation so the root layout (Header) re-reads the session
       // cookie on the server instead of reusing the pre-login client render.
-      window.location.href = '/';
+      const bookId = new URLSearchParams(window.location.search).get('book');
+      window.location.href =
+        bookId && /^\d+$/.test(bookId) ? `/?book=home-${bookId}` : '/';
     },
   });
 

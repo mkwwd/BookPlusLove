@@ -11,10 +11,12 @@ import {
   Undo2,
   UserRound,
 } from 'lucide-react';
-import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 
+import CatalogDialog, { useCatalogDialog } from '@/components/CatalogDialog';
 import { setFavorite } from '@/components/FavoriteBookButton';
-import MemberBookshelf from '@/components/MemberBookshelf';
+import MemberBookLink from '@/components/MemberBookLink';
+import MemberBookshelf, { LoanRecords } from '@/components/MemberBookshelf';
 import MemberEmailForm from '@/components/MemberEmailForm';
 import MemberPasswordForm from '@/components/MemberPasswordForm';
 import {
@@ -68,6 +70,7 @@ function useMemberList<T>(
     queryKey: ['member-list', user, view],
     enabled,
     gcTime: 0,
+    staleTime: view === 'favorites' ? 30000 : 0,
     initialPageParam: 0,
     queryFn: ({ signal, pageParam }) =>
       loadMemberData<MemberList<T>>(view, signal, pageParam),
@@ -156,32 +159,17 @@ function ActiveLoans({
           {loans.map((loan) => {
             const status = loanStatus(loan.dueAt, today);
             const attention = status !== '대출 중';
-            const title = loan.book?.title ?? '도서 정보 없음';
+
             return (
               <li
                 key={loan.id}
                 className="flex items-center justify-between gap-3 px-3 py-3 sm:px-4 sm:py-4">
-                <div className="min-w-0">
-                  {loan.book ? (
-                    <Link
-                      href={`/books/${loan.book.id}?from=mypage`}
-                      className="font-semibold wrap-anywhere break-keep text-amber-950 hover:underline">
-                      {title}
-                    </Link>
-                  ) : (
-                    <p className="font-semibold text-amber-950">{title}</p>
-                  )}
-                  <div className="mt-1 flex flex-wrap gap-x-2 text-sm text-amber-800">
-                    {loan.book?.author && (
-                      <span className="wrap-anywhere">{loan.book.author}</span>
-                    )}
-                    {loan.regNo && (
-                      <span className="wrap-anywhere tabular-nums">
-                        {loan.regNo}
-                      </span>
-                    )}
-                  </div>
-                </div>
+                <MemberBookLink
+                  view="active"
+                  book={loan.book}
+                  copyKey={loan.id}
+                  regNo={loan.regNo}
+                />
                 <div className="grid shrink-0 justify-items-end gap-1">
                   <span
                     className={`text-sm font-semibold tabular-nums ${attention ? 'text-red-900' : 'text-amber-950'}`}>
@@ -244,18 +232,7 @@ function FavoriteBooks({
             <li
               key={book.id}
               className="flex items-center justify-between gap-3 px-3 py-2 sm:px-4">
-              <div className="min-w-0">
-                <Link
-                  href={`/books/${book.id}?from=mypage-favorites`}
-                  className="font-semibold wrap-anywhere break-keep text-amber-950 hover:underline">
-                  {book.title}
-                </Link>
-                {book.author && (
-                  <p className="mt-1 text-sm wrap-anywhere text-amber-800">
-                    {book.author}
-                  </p>
-                )}
-              </div>
+              <MemberBookLink view="favorites" book={book} />
               <button
                 type="button"
                 title="관심 도서에서 빼기"
@@ -521,22 +498,7 @@ function Donations({
             <li
               key={copyId}
               className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-3 sm:px-4">
-              <div className="min-w-0 flex-1 basis-32">
-                {book ? (
-                  <Link
-                    href={`/books/${book.id}?from=mypage-donations`}
-                    className="font-semibold wrap-anywhere break-keep text-amber-950 hover:underline">
-                    {book.title}
-                  </Link>
-                ) : (
-                  <p className="font-semibold text-amber-950">도서 정보 없음</p>
-                )}
-                {book?.author && (
-                  <p className="mt-1 text-sm wrap-anywhere text-amber-800">
-                    {book.author}
-                  </p>
-                )}
-              </div>
+              <MemberBookLink view="donations" book={book} copyKey={copyId} />
               <span className="text-sm text-amber-800 tabular-nums">
                 <span className="sr-only">등록번호 </span>
                 {regNo}
@@ -560,7 +522,15 @@ export default function MemberPage({
   today: string;
   initialTab: Tab;
 }) {
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const params = useSearchParams();
+  const dialog = useCatalogDialog('마이페이지');
+  const tab =
+    tabs.find(([value]) => value === params.get('view'))?.[0] ?? initialTab;
+  function setTab(value: Tab) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', value);
+    window.history.replaceState(null, '', url);
+  }
   const history = useMemberList<ReturnedBook>(
     profile.userId,
     'history',
@@ -569,7 +539,8 @@ export default function MemberPage({
   const favorites = useMemberList<MemberBook>(
     profile.userId,
     'favorites',
-    tab === 'favorites',
+    // Keep the row in place until its cover has finished returning.
+    tab === 'favorites' && !dialog.source,
   );
   const donations = useMemberList<MemberDonation>(
     profile.userId,
@@ -579,6 +550,9 @@ export default function MemberPage({
   const grouped = [
     ...new Map(history.items.map((item) => [item.key, item])).values(),
   ];
+  const record = grouped.find(
+    (item) => item.book && dialog.source === 'history-' + item.book.id,
+  );
   const shownLoans = grouped.reduce(
     (sum, book) => sum + book.records.length,
     0,
@@ -648,6 +622,10 @@ export default function MemberPage({
           </div>
         </div>
       </div>
+      <CatalogDialog
+        dialog={dialog}
+        records={record && <LoanRecords item={record} />}
+      />
     </main>
   );
 }

@@ -20,7 +20,7 @@ export type MemberLoan = {
 export type MemberDonation = {
   copyId: number;
   regNo: string;
-  book: Pick<MemberBook, 'id' | 'title' | 'author'> | null;
+  book: MemberBook | null;
 };
 
 export type ReturnedBook = {

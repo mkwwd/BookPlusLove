@@ -167,11 +167,11 @@ test('manual entry and edit form use ISO placeholders, initialization and blur',
   );
 
   const edit = runtime();
-  const { EditBookForm } = edit.load(
+  const { LoadedEditBookForm } = edit.load(
     'src/components/BookManagementList.tsx',
-    '\nexport { EditBookForm };',
+    '\nexport { LoadedEditBookForm };',
   );
-  const tree = edit.render(EditBookForm, {
+  const tree = edit.render(LoadedEditBookForm, {
     book,
     categories: [],
     onSaved() {},
@@ -247,7 +247,7 @@ test('library selection applies only available fields and keeps current values b
 });
 
 test('only the public book detail uses Korean publication dates', () => {
-  const detail = fs.readFileSync('src/app/(page)/books/[id]/page.tsx', 'utf8');
+  const detail = fs.readFileSync('src/components/BookDialog.tsx', 'utf8');
   assert.match(detail, /formatKoreanPublicationDate\(book.pubDate\)/);
   const ui = runtime();
   const { BookSearchResultRow } = ui.load(

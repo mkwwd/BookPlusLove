@@ -41,6 +41,11 @@ function related<T>(value: Relation<T>) {
   return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
+function toMemberBook(books: Relation<BookRow>): MemberDonation['book'] {
+  const book = related(books);
+  return book ? toBook(book) : null;
+}
+
 function toBook(row: BookRow): MemberBook {
   return {
     id: row.id,
@@ -176,17 +181,17 @@ export async function memberHistory(memberId: number, offset: number) {
 export async function memberFavorites(memberId: number, offset: number) {
   const { data, count, error } = await supabaseServer
     .from('book_favorites')
-    .select('books(id, title, author)', { count: 'exact' })
+    .select('books(id, title, author, cover_url)', { count: 'exact' })
     .eq('user_id', memberId)
     .order('created_at', { ascending: false })
     .order('book_id', { ascending: false })
     .range(offset, offset + MEMBER_PAGE_SIZE - 1)
-    .returns<{ books: Relation<Omit<BookRow, 'cover_url'>> }[]>();
+    .returns<{ books: Relation<BookRow> }[]>();
   if (error) throw error;
   return pageResult(
     data.flatMap(({ books }) => {
       const book = related(books);
-      return book ? [{ ...book, coverUrl: null }] : [];
+      return book ? [toBook(book)] : [];
     }),
     count,
     offset,
@@ -196,7 +201,9 @@ export async function memberFavorites(memberId: number, offset: number) {
 export async function memberDonations(memberId: number, offset: number) {
   const { data, count, error } = await supabaseServer
     .from('book_copies')
-    .select('id, reg_no, books(id, title, author)', { count: 'exact' })
+    .select('id, reg_no, books(id, title, author, cover_url)', {
+      count: 'exact',
+    })
     .eq('donor_user_id', memberId)
     .order('id', { ascending: false })
     .range(offset, offset + MEMBER_PAGE_SIZE - 1)
@@ -204,7 +211,7 @@ export async function memberDonations(memberId: number, offset: number) {
       {
         id: number;
         reg_no: string;
-        books: Relation<NonNullable<MemberDonation['book']>>;
+        books: Relation<BookRow>;
       }[]
     >();
   if (error) throw error;
@@ -212,7 +219,7 @@ export async function memberDonations(memberId: number, offset: number) {
     data.map(({ id, reg_no, books }) => ({
       copyId: id,
       regNo: reg_no,
-      book: related(books),
+      book: toMemberBook(books),
     })),
     count,
     offset,
