@@ -1,5 +1,15 @@
 import type { NextConfig } from 'next';
 
-const nextConfig: NextConfig = {/* config options here */};
+const nextConfig: NextConfig = {
+  async redirects() {
+    return [
+      {
+        source: '/books/:id(\\d+)',
+        destination: '/?book=home-:id',
+        permanent: false,
+      },
+    ];
+  },
+};
 
 export default nextConfig;

@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Heart } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 export async function setFavorite(bookId: number, saved: boolean) {
@@ -23,36 +24,47 @@ export default function FavoriteBookButton({
   initialSaved,
 }: {
   bookId: number;
-  initialSaved: boolean;
+  initialSaved?: boolean | null;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [saved, setSaved] = useState(initialSaved);
+  const [showLogin, setShowLogin] = useState(false);
   const { mutate, isPending, error } = useMutation({
     mutationFn: (value: boolean) => setFavorite(bookId, value),
     onSuccess: (_, value) => {
       setSaved(value);
+      void queryClient.invalidateQueries({
+        predicate: ({ queryKey }) =>
+          queryKey[0] === 'member-list' && queryKey[2] === 'favorites',
+      });
       router.refresh();
     },
   });
 
   return (
-    <div className="flex flex-col items-start gap-2 sm:items-end">
+    <div>
       <button
         type="button"
-        aria-pressed={saved}
-        aria-label="관심 도서"
-        disabled={isPending}
-        onClick={() => mutate(!saved)}
-        className="inline-flex min-h-11 items-center gap-2 rounded border border-amber-900/25 bg-white/60 px-3 py-2 text-sm font-medium text-red-900 hover:bg-red-50 disabled:opacity-60">
-        <Heart
-          aria-hidden="true"
-          className={saved ? 'size-4 fill-current' : 'size-4'}
-        />
-        {saved ? '관심 도서 저장됨' : '관심 도서'}
+        aria-pressed={typeof saved === 'boolean' ? saved : undefined}
+        disabled={isPending || saved === null}
+        onClick={() =>
+          saved === undefined ? setShowLogin(!showLogin) : mutate(!saved)
+        }>
+        <Heart aria-hidden="true" fill={saved ? 'currentColor' : 'none'} />
+        {saved ? '관심정보 해제' : '관심정보 등록'}
       </button>
-      {error && (
-        <p role="alert" className="text-sm text-red-800">
-          {error.message}
+      {showLogin && (
+        <p role="status">
+          로그인 후 등록할 수 있어요.{' '}
+          <Link href={`/login?book=${bookId}`} className="underline">
+            로그인
+          </Link>
+        </p>
+      )}
+      {(error || saved === null) && (
+        <p role="alert">
+          {error?.message ?? '관심 도서를 불러오지 못했습니다.'}
         </p>
       )}
     </div>

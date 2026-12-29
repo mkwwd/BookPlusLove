@@ -12,6 +12,7 @@
   height: 100%;
   padding-top: 14px;
   cursor: pointer;
+  text-align: center;
 }
 
 .volume::before {
@@ -39,39 +40,9 @@
   background: #f8efeb;
 }
 
-.volume:focus-visible,
-.dialog button:focus-visible {
+.volume:focus-visible {
   outline: 2px solid #801c21;
   outline-offset: -2px;
-}
-
-.dialog {
-  width: min(calc(100% - 28px), 590px);
-  max-height: calc(100dvh - 20px);
-  margin: auto;
-  overflow: visible;
-  border: 1px solid #e8ded3;
-  border-radius: 8px;
-  background: #fffdfa;
-  box-shadow: 0 18px 50px #2018143d;
-}
-
-.dialog::backdrop {
-  background: #21181583;
-}
-
-.dialogBody {
-  display: grid;
-  grid-template-columns: minmax(0, 0.72fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 24px;
-  padding: 0 24px 24px;
-}
-
-.dialogCover {
-  width: min(100%, 160px);
-  margin-inline: auto;
-  transform-origin: top left;
 }
 
 @media (max-width: 600px) {
@@ -81,28 +52,5 @@
 
   .art {
     width: min(calc(100% - 24px), 108px);
-  }
-}
-
-@media (max-width: 480px) and (min-height: 520px) {
-  .dialogBody {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
-    padding: 0 18px 18px;
-  }
-
-  .dialogCover {
-    width: min(100%, 130px);
-  }
-}
-
-@media (max-height: 519px) {
-  .dialog {
-    overflow: auto;
-  }
-
-  .dialogBody {
-    gap: 12px;
-    padding-inline: 12px;
   }
 }

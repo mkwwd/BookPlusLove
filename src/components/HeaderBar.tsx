@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation';
 
 export default function HeaderBar({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const isHome = pathname === '/';
+  const isHome = pathname === '/' || pathname === '/home-preview';
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {

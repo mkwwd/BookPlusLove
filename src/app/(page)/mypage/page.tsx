@@ -26,7 +26,7 @@ export default async function MyPage({
   const active = await activeLoans(member.id).catch(() => null);
   return (
     <MemberPage
-      key={`${member.user_id}-${initialTab}`}
+      key={member.user_id}
       profile={visibleMemberProfile(member)}
       active={active ? organizeLoans(active).active : null}
       today={loanDay(new Date().toISOString())}

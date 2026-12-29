@@ -321,21 +321,33 @@ test('profile changes only update the authenticated member and validate a new pa
 
 test('loans and favorites are loaded using only the member filter', async () => {
   const calls = [];
-  const sample = { id: 4, title: 'Book', author: null, cover_url: null };
-  const { memberLoans, memberFavorites } = load(
+  const sample = {
+    id: 4,
+    title: 'Book',
+    author: null,
+    cover_url: '/cover.jpg',
+  };
+  const { activeLoans, memberFavorites } = load(
     'src/utils/supabase/mypage.ts',
     {
+      '@/lib/mypage': load('src/lib/mypage.ts'),
       '@/lib/email': { isSyntheticEmail: () => false },
       '@/utils/supabase/session': {},
       '@/utils/supabase/server': {
         supabaseServer: {
           from(table) {
             return {
-              select() {
+              select(fields) {
+                assert.match(fields, /cover_url/);
                 return this;
               },
               eq(key, value) {
                 calls.push([table, key, value]);
+                return this;
+              },
+              is(field, value) {
+                assert.equal(field, 'returned_at');
+                assert.equal(value, null);
                 return this;
               },
               order() {
@@ -367,8 +379,10 @@ test('loans and favorites are loaded using only the member filter', async () => 
       },
     },
   );
-  assert.equal((await memberLoans(10))[0].book.id, 4);
-  assert.equal((await memberFavorites(10))[0].id, 4);
+  assert.equal((await activeLoans(10))[0].book.id, 4);
+  const favorites = await memberFavorites(10, 0);
+  assert.equal(favorites.items[0].id, 4);
+  assert.equal(favorites.items[0].coverUrl, sample.cover_url);
   assert.deepEqual(calls, [
     ['loans', 'user_id', 10],
     ['book_favorites', 'user_id', 10],
@@ -376,7 +390,12 @@ test('loans and favorites are loaded using only the member filter', async () => 
 });
 
 test('donations filter by the member ID and retain each donated copy', async () => {
-  const book = { id: 7, title: 'Book', author: 'Author' };
+  const book = {
+    id: 7,
+    title: 'Book',
+    author: 'Author',
+    cover_url: '/donation.jpg',
+  };
   const rows = [
     { id: 9, reg_no: 'MB000009', books: book },
     { id: 8, reg_no: 'MB000008', books: [book] },
@@ -384,7 +403,7 @@ test('donations filter by the member ID and retain each donated copy', async () 
   const filters = [];
   const query = {
     select(fields) {
-      assert.equal(fields, 'id, reg_no, books(id, title, author)');
+      assert.equal(fields, 'id, reg_no, books(id, title, author, cover_url)');
       return this;
     },
     eq(...filter) {
@@ -402,6 +421,7 @@ test('donations filter by the member ID and retain each donated copy', async () 
     },
   };
   const { memberDonations } = load('src/utils/supabase/mypage.ts', {
+    '@/lib/mypage': load('src/lib/mypage.ts'),
     '@/lib/email': {},
     '@/utils/supabase/session': {},
     '@/utils/supabase/server': {
@@ -413,7 +433,8 @@ test('donations filter by the member ID and retain each donated copy', async () 
       },
     },
   });
-  const donations = await memberDonations(0);
+  const { items: donations } = await memberDonations(0, 0);
+  assert.equal(donations[0].book.coverUrl, book.cover_url);
   assert.deepEqual(filters, [['donor_user_id', 0]]);
   assert.deepEqual(
     Array.from(donations, (row) => row.regNo),

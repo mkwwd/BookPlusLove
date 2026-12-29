@@ -79,102 +79,103 @@ const data = {
   ],
 };
 
-test('detail editing is admin-only and preserves the selected copy and existing metadata', async () => {
-  for (const admin of [false, true]) {
+test('public detail loads only public copy fields and gates editing on consent and admin status', async () => {
+  for (const access of [
+    null,
+    { isAdmin: false, agreed: true, memberId: 2 },
+    { isAdmin: true, agreed: false, memberId: 3 },
+    { isAdmin: true, agreed: true, memberId: 4 },
+  ]) {
     let selection;
     const query = {
       select(value) {
         selection = value;
         return this;
       },
-      eq() {
+      eq(column, id) {
+        assert.equal(column, 'id');
+        assert.equal(id, 79);
         return this;
       },
       maybeSingle: async () => ({ data }),
     };
-    const { default: Page } = load('src/app/(page)/books/[id]/page.tsx', {
-      '@/utils/supabase/admin': {
-        requireAdmin: async () => ({
-          error: admin ? null : Response.json({}, { status: 403 }),
-        }),
-      },
+    const { GET } = load('src/app/api/books/[id]/route.ts', {
+      '@/utils/supabase/admin': { pageAccess: async () => access },
       '@/utils/supabase/server': { supabaseServer: { from: () => query } },
-      '@/components/BookDetailEditor': { default: 'BookDetailEditor' },
-      'next/navigation': {
-        notFound() {
-          throw new Error('not found');
+      '@/components/BookFavorite': {
+        favoriteBookIds: async (ids, member) => {
+          assert.equal(member, access?.agreed ? access.memberId : undefined);
+          return member ? ids : undefined;
         },
       },
+      './bookCategory': { categoryGroupLabel: () => 'Group' },
     });
-    const tree = nodes(
-      await Page({
-        params: Promise.resolve({ id: '79' }),
-        searchParams: Promise.resolve({}),
-      }),
+    const response = await GET(null, { params: Promise.resolve({ id: '79' }) });
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    const result = await response.json();
+    assert.equal(result.canEdit, Boolean(access?.agreed && access.isAdmin));
+    assert.equal(selection.includes('donor'), false);
+    assert.match(selection, /book_copies\(id,reg_no,status\)/);
+    assert.equal(result.book.id, 79);
+    assert.equal(result.book.copies.length, 2);
+    assert.equal(result.book.categoryLabel, 'Group > Category');
+    assert.equal(result.book.description, 'Summary');
+    assert.deepEqual(result.favorites, access?.agreed ? [79] : undefined);
+    assert.equal(
+      (await GET(null, { params: Promise.resolve({ id: '-12' }) })).status,
+      400,
     );
-    const editor = tree.find((node) => node.type === 'BookDetailEditor');
-    assert.equal(!!editor, admin);
-    assert.equal(selection.includes('donor_name'), admin);
-    if (admin) {
-      assert.equal(editor.props.books.length, 2);
-      const book = editor.props.books[0];
-      assert.equal(book.bookId, 79);
-      assert.equal(book.copyId, 101);
-      assert.equal(book.regNo, 'MB000101');
-      assert.equal(book.isRecommended, true);
-      assert.equal(book.donorName, 'Donor');
-      assert.equal(book.donorUserId, 7);
-      assert.equal(book.aladinItemId, 123);
-      assert.equal(book.categoryMain, '000');
-      assert.equal(book.description, 'Summary');
-      assert.equal(book.volume, '2');
-      assert.equal(book.seriesTitle, 'Series');
-    }
   }
 });
 
-test('detail return link follows its source, including after reload', async () => {
-  const query = {
-    select() {
-      return this;
+test('dialog navigation preserves source, tab and search and removes only book on direct visits', () => {
+  const window = {
+    location: { href: 'https://library.example/mypage?view=favorites' },
+    history: {
+      pushState(state, _, url) {
+        this.state = state;
+        window.location.href = url.href;
+      },
+      replaceState(state, _, url) {
+        this.state = state;
+        window.location.href = url.href;
+      },
+      back() {
+        this.returned = true;
+      },
     },
-    eq() {
-      return this;
-    },
-    maybeSingle: async () => ({ data }),
   };
-  const { default: Page } = load('src/app/(page)/books/[id]/page.tsx', {
-    '@/utils/supabase/admin': {
-      requireAdmin: async () => ({ error: Response.json({}, { status: 401 }) }),
+  const { openBook, closeBook } = load(
+    'src/lib/bookNavigation.ts',
+    {},
+    {
+      window,
+      URL,
+      location: window.location,
+      document: { getElementById: () => null },
     },
-    '@/utils/supabase/server': { supabaseServer: { from: () => query } },
-    'next/link': { default: 'Link' },
-  });
-  for (const [params, href, label] of [
-    [{ from: 'home' }, '/', '홈으로'],
-    [{ from: 'mypage-donations' }, '/mypage?view=donations', '마이페이지로'],
-    [
-      { from: 'search', q: '성경 & 사랑' },
-      `/books?${new URLSearchParams({ q: '성경 & 사랑' })}`,
-      '검색 결과로',
-    ],
-    [{}, '/books', '도서 검색으로'],
-    [
-      { from: 'https://example.com', q: ['invalid'] },
-      '/books',
-      '도서 검색으로',
-    ],
-  ]) {
-    const tree = nodes(
-      await Page({
-        params: Promise.resolve({ id: '79' }),
-        searchParams: Promise.resolve(params),
-      }),
-    );
-    const link = tree.find((node) => node.type === 'Link');
-    assert.equal(link.props.href, href);
-    assert.ok(JSON.stringify(link.props.children).includes(label));
-  }
+  );
+  const source = 'favorites-79';
+  const event = {
+    button: 0,
+    currentTarget: { href: window.location.href + '&book=' + source },
+    preventDefault() {
+      this.defaultPrevented = true;
+    },
+  };
+  openBook(event, source);
+  assert.equal(event.defaultPrevented, true);
+  assert.equal(window.location.href, event.currentTarget.href);
+  closeBook(source);
+  assert.equal(window.history.returned, true);
+  window.history.state = null;
+  window.location.href =
+    'https://library.example/books?q=test&page=2&book=search-79';
+  closeBook('search-79');
+  assert.equal(
+    window.location.href,
+    'https://library.example/books?q=test&page=2',
+  );
 });
 
 test('search result title and cover links preserve the search phrase', () => {
@@ -186,15 +187,17 @@ test('search result title and cover links preserve the search phrase', () => {
   const tree = nodes(
     BookSearchResultRow({
       book: { id: 79, title: 'Book', copies: [], pubDate: null },
-      searchQuery,
+      resultUrl: `/books?q=${encodeURIComponent(searchQuery)}&page=2&sort=title`,
     }),
   );
   const links = tree.filter((node) => node.type === 'Link');
   assert.equal(links.length, 2);
   for (const link of links) {
     const url = new URL(link.props.href, 'https://library.example');
-    assert.equal(url.pathname, '/books/79');
-    assert.equal(url.searchParams.get('from'), 'search');
+    assert.equal(url.pathname, '/books');
+    assert.equal(url.searchParams.get('book'), 'search-79');
+    assert.equal(url.searchParams.get('page'), '2');
+    assert.equal(url.searchParams.get('sort'), 'title');
     assert.equal(url.searchParams.get('q'), searchQuery);
   }
 });
@@ -204,7 +207,6 @@ test('detail editor opens shared form, selects copies, refreshes after save and 
   let cursor = 0;
   let refreshes = 0;
   let invalidations = 0;
-  let queryOptions;
   const dependencies = {
     react: {
       useState(initial) {
@@ -227,10 +229,6 @@ test('detail editor opens shared form, selects copies, refreshes after save and 
       }),
     },
     '@tanstack/react-query': {
-      useQuery: (options) => {
-        queryOptions = options;
-        return { data: [], isPending: false, error: null };
-      },
       useQueryClient: () => ({
         invalidateQueries() {
           invalidations++;
@@ -258,20 +256,15 @@ test('detail editor opens shared form, selects copies, refreshes after save and 
     tree.some((n) => n.type === 'Modal'),
     false,
   );
-  assert.equal(queryOptions.enabled, false);
   tree.find((n) => n.type === 'button' && !n.props.disabled).props.onClick();
   tree = render();
-  assert.equal(queryOptions.enabled, true);
-  assert.equal(
-    tree.find((n) => n.type === 'EditBookForm').props.book.copyId,
-    101,
-  );
+  assert.equal(tree.find((n) => n.type === 'EditBookForm').props.copyId, 101);
   tree
     .find((n) => n.type === 'select')
     .props.onChange({ target: { value: '102' } });
   tree = render();
   const form = tree.find((n) => n.type === 'EditBookForm');
-  assert.equal(form.props.book.copyId, 102);
+  assert.equal(form.props.copyId, 102);
   assert.equal(form.key, 102);
   assert.equal(form.props.onDelete, undefined);
   form.props.onSaved();

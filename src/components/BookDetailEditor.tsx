@@ -79,7 +79,9 @@ export default function BookDetailEditor({
               void queryClient.invalidateQueries({
                 predicate: ({ queryKey }) =>
                   queryKey[0] === 'admin-books' ||
-                  queryKey[0] === 'admin-categories',
+                  queryKey[0] === 'admin-categories' ||
+                  queryKey[0] === 'book-detail' ||
+                  queryKey[0] === 'member-list',
               });
               startTransition(() => router.refresh());
             }}

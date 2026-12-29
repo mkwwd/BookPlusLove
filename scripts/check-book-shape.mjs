@@ -51,7 +51,8 @@ test('all book views delegate cover rendering to the shared shape', () => {
   for (const file of [
     'src/components/BookCard.tsx',
     'src/components/BookSearchResultRow.tsx',
-    'src/app/(page)/books/[id]/page.tsx',
+    'src/components/BookDialog.tsx',
+    'src/components/MemberBookLink.tsx',
   ]) {
     const source = ts.createSourceFile(
       file,
@@ -145,9 +146,9 @@ test('card preserves book link, metadata, cover and empty-cover states', () => {
     author: 'Author',
     coverUrl: '/cover.jpg',
   };
-  const tree = exports.BookCard({ book });
+  const tree = exports.BookCard({ book, section: 'recommended' });
   const elements = nodes(tree);
-  assert.equal(tree.props.href, '/books/42?from=home');
+  assert.equal(tree.props.href, '/?book=home-recommended-42');
   assert.equal(
     elements.find((node) => node.type === exports.BookShape).props.coverUrl,
     book.coverUrl,
@@ -158,7 +159,9 @@ test('card preserves book link, metadata, cover and empty-cover states', () => {
         node.props?.title === book.title && node.props?.author === book.author,
     ),
   );
-  const empty = nodes(exports.BookCard({ book: { ...book, coverUrl: null } }));
+  const empty = nodes(
+    exports.BookCard({ book: { ...book, coverUrl: null }, section: 'new' }),
+  );
   assert.equal(empty.filter((node) => node.type === 'img').length, 0);
   assert.ok(empty.some((node) => node.type === exports.BookShape));
   assert.ok(

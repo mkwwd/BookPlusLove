@@ -10,6 +10,7 @@ import {
   BookCardPlaceholder,
   type BookCardData,
 } from '@/components/BookCard';
+import { HomeBookDialog } from '@/components/CatalogDialog';
 import HeroSectionContent from '@/components/HeroSectionContent';
 import { loanDay } from '@/lib/mypage';
 import { supabaseServer } from '@/utils/supabase/server';
@@ -128,21 +129,17 @@ function HeroBackground() {
 async function HomeShelf({ section }: { section: 'recommended' | 'new' }) {
   await connection();
   const books = await getHomeBooks(section);
-  return (
-    <BookSection
-      title={section === 'recommended' ? '추천 도서' : '신규 도서'}
-      books={books}
-    />
-  );
+  return <BookSection section={section} books={books} />;
 }
 
 function BookSection({
-  title,
+  section,
   books,
 }: {
-  title: string;
+  section: 'recommended' | 'new';
   books?: BookCardData[];
 }) {
+  const title = section === 'recommended' ? '추천 도서' : '신규 도서';
   const placeholderCount = Math.max(0, SECTION_SIZE - (books?.length ?? 0));
 
   return (
@@ -152,7 +149,7 @@ function BookSection({
       </h2>
       <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3">
         {books?.map((book) => (
-          <BookCard key={book.id} book={book} />
+          <BookCard key={book.id} book={book} section={section} />
         ))}
         {Array.from({ length: placeholderCount }).map((_, i) =>
           books ? (
@@ -177,6 +174,9 @@ export default function Home() {
   return (
     <div className="min-h-screen">
       <HeroBackground />
+      <Suspense fallback={null}>
+        <HomeBookDialog />
+      </Suspense>
       <section className="flex min-h-[560px] items-center justify-center">
         <HeroSectionContent
           firstPart="깊이 있는 독서 "
@@ -188,10 +188,10 @@ export default function Home() {
 
       <section className="mx-auto max-w-screen-2xl px-4 py-15 pb-12 sm:px-8 lg:px-12">
         <div className="grid gap-8 md:grid-cols-2">
-          <Suspense fallback={<BookSection title="추천 도서" />}>
+          <Suspense fallback={<BookSection section="recommended" />}>
             <HomeShelf section="recommended" />
           </Suspense>
-          <Suspense fallback={<BookSection title="신규 도서" />}>
+          <Suspense fallback={<BookSection section="new" />}>
             <HomeShelf section="new" />
           </Suspense>
         </div>
