@@ -1,7 +1,6 @@
 import { MEMBER_PAGE_SIZE } from '@/lib/mypage';
 import {
   currentMember,
-  memberDonations,
   memberFavorites,
   memberHistory,
   memberParishes,
@@ -16,10 +15,7 @@ export async function GET(request: Request) {
     offset < 0 ||
     offset % MEMBER_PAGE_SIZE ||
     offset > Number.MAX_SAFE_INTEGER - MEMBER_PAGE_SIZE ||
-    (view !== 'history' &&
-      view !== 'favorites' &&
-      view !== 'donations' &&
-      view !== 'parishes')
+    (view !== 'history' && view !== 'favorites' && view !== 'parishes')
   ) {
     return Response.json({ error: '잘못된 요청입니다.' }, { status: 400 });
   }
@@ -30,7 +26,6 @@ export async function GET(request: Request) {
     const lists = {
       history: memberHistory,
       favorites: memberFavorites,
-      donations: memberDonations,
     };
     const result =
       view === 'parishes'

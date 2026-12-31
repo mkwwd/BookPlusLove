@@ -577,7 +577,7 @@ export default function AdminMembersPage() {
   const [searchText, setSearchText] = useState('');
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
   const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'admin' | 'regular'>('admin');
+  const [activeTab, setActiveTab] = useState<'admin' | 'regular'>('regular');
 
   const { data: members = [], isLoading } = useQuery({
     queryKey: ['admin-members'],
@@ -641,16 +641,6 @@ export default function AdminMembersPage() {
       <div className="flex flex-wrap gap-2 border-b border-amber-900/20">
         <button
           type="button"
-          onClick={() => setActiveTab('admin')}
-          className={`border-b-2 px-4 py-3 text-base transition ${
-            activeTab === 'admin'
-              ? 'border-red-900 text-red-900'
-              : 'border-transparent text-amber-800 hover:text-amber-950'
-          }`}>
-          관리자 ({adminCount})
-        </button>
-        <button
-          type="button"
           onClick={() => setActiveTab('regular')}
           className={`border-b-2 px-4 py-3 text-base transition ${
             activeTab === 'regular'
@@ -658,6 +648,16 @@ export default function AdminMembersPage() {
               : 'border-transparent text-amber-800 hover:text-amber-950'
           }`}>
           일반회원 ({members.length - adminCount})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('admin')}
+          className={`border-b-2 px-4 py-3 text-base transition ${
+            activeTab === 'admin'
+              ? 'border-red-900 text-red-900'
+              : 'border-transparent text-amber-800 hover:text-amber-950'
+          }`}>
+          관리자 ({adminCount})
         </button>
       </div>
 

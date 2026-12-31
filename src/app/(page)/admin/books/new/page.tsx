@@ -706,7 +706,6 @@ function ScannedBookTable({
                         onChange={(e) =>
                           onUpdate(book.id, {
                             donorName: e.target.value,
-                            donorUserId: null,
                           })
                         }
                         placeholder="선택"

@@ -16,10 +16,11 @@
 }
 
 .preview {
+  container-type: inline-size;
   display: grid;
   gap: 12px;
-  justify-items: start;
-  max-height: 52dvh;
+  justify-items: safe center;
+  max-height: 64dvh;
   overflow: auto;
   padding: 12px;
   background: #eeecea;
@@ -39,13 +40,19 @@
 }
 
 .preview .sheet {
-  zoom: 0.62;
+  zoom: 0.85;
   box-shadow: 0 1px 8px rgb(28 26 24 / 20%);
 }
 
 @media (max-width: 640px) {
   .preview .sheet {
     zoom: 0.34;
+  }
+}
+
+@supports (zoom: tan(atan2(1cqw, 1mm))) {
+  .preview .sheet {
+    zoom: min(1, tan(atan2(100cqw - 4px, 210mm)));
   }
 }
 
@@ -62,8 +69,31 @@
 
 .preview .label,
 .preview .empty {
+  position: relative;
   outline: 1px dashed #b2a29b;
   outline-offset: -1px;
+}
+
+.slot {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  color: #644b3c;
+  font:
+    600 7mm/1 Arial,
+    sans-serif;
+}
+
+.slot:hover,
+.slot:focus-visible {
+  background: #97234412;
+  box-shadow: inset 0 0 0 0.9mm #ac5b66;
+}
+
+.slot[aria-pressed='true'] {
+  color: #891a32;
+  background: #97234416;
+  box-shadow: inset 0 0 0 1.4mm #891a32;
 }
 
 .label {
@@ -141,6 +171,11 @@
 
   .printRoot {
     display: block;
+  }
+
+  .printRoot[data-test-sheet='true'] .empty {
+    outline: 0.2mm solid #555;
+    outline-offset: -0.2mm;
   }
 
   .sheet {

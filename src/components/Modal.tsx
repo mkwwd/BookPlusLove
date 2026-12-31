@@ -26,7 +26,9 @@ export default function Modal({
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="min-h-0 overflow-y-auto p-6 sm:p-8">{children}</div>
+        <div className="min-h-0 overflow-y-auto p-6 has-[>[data-edit-book]]:pb-0 sm:p-8">
+          {children}
+        </div>
         {footer && (
           <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-amber-900/10 bg-white px-6 py-4 sm:px-8">
             {footer}

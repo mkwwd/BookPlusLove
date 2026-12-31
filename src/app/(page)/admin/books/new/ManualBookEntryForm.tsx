@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { Barcode, ScanLine } from 'lucide-react';
 
 import CoverInput from '@/components/CoverInput';
@@ -49,14 +49,7 @@ export interface ScannedBook {
   categoryMain: string;
   authorCode: string;
   donorName: string;
-  donorUserId?: number | null;
   regNo: string;
-}
-
-export interface DonorUser {
-  id: number;
-  name: string;
-  phone: string | null;
 }
 
 export interface BookCategory {
@@ -102,44 +95,11 @@ export default function ManualBookEntryForm({
   const [manualAuthorCode, setManualAuthorCode] = useState('');
   const [manualRegNo, setManualRegNo] = useState(initialRegNo);
   const [manualDonorName, setManualDonorName] = useState('');
-  const [manualDonorUserId, setManualDonorUserId] = useState<number | null>(
-    null,
-  );
-  const [isDonorDropdownOpen, setIsDonorDropdownOpen] = useState(false);
-  const [donorSearchTerm, setDonorSearchTerm] = useState('');
   const [manualFormError, setManualFormError] = useState<string | null>(null);
   const [manualIsbnError, setManualIsbnError] = useState<string | null>(null);
   const [lookupResult, setLookupResult] = useState<IsbnLookupResponse | null>(
     null,
   );
-
-  useEffect(() => {
-    const timeout = setTimeout(() => {
-      const term = manualDonorName.trim();
-      setDonorSearchTerm(manualDonorUserId ? '' : term);
-    }, 300);
-    return () => clearTimeout(timeout);
-  }, [manualDonorName, manualDonorUserId]);
-
-  const { data: donorSuggestions = [] } = useQuery({
-    queryKey: ['donor-search', donorSearchTerm],
-    queryFn: async () => {
-      const res = await fetch(
-        `/api/admin/users/search?q=${encodeURIComponent(donorSearchTerm)}`,
-      );
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? '검색에 실패했습니다.');
-      return body.users as DonorUser[];
-    },
-    enabled: donorSearchTerm.length > 0,
-  });
-
-  const handleSelectDonor = (donor: DonorUser) => {
-    setManualDonorName(donor.name);
-    setManualDonorUserId(donor.id);
-    setDonorSearchTerm('');
-    setIsDonorDropdownOpen(false);
-  };
 
   const manualMainOptions = Array.from(
     new Map(categories.map((c) => [c.main_code, c.main_label])).entries(),
@@ -232,7 +192,6 @@ export default function ManualBookEntryForm({
       authorCode:
         manualAuthorCode.trim() || generateAuthorCode(author, title) || '',
       donorName: manualDonorName.trim(),
-      donorUserId: manualDonorUserId,
       regNo: manualRegNo.trim(),
     };
   };
@@ -258,8 +217,6 @@ export default function ManualBookEntryForm({
     setManualAuthorCode('');
     setManualRegNo('');
     setManualDonorName('');
-    setManualDonorUserId(null);
-    setIsDonorDropdownOpen(false);
     setManualIsbnError(null);
     setIsCameraOpen(false);
     onReset?.();
@@ -367,6 +324,24 @@ export default function ManualBookEntryForm({
           </div>
         )}
       </div>
+      <div className="mb-4">
+        <CoverInput
+          url={manualCoverUrl}
+          preview={manualCoverPreview}
+          onUrlChange={(value) => {
+            setManualCoverUrl(value);
+            if (manualCoverPreview) URL.revokeObjectURL(manualCoverPreview);
+            setManualCoverFile(null);
+            setManualCoverPreview('');
+          }}
+          onApply={applyCoverFile}
+        />
+        {manualCoverFile && (
+          <p className="mt-1.5 text-sm text-amber-800">
+            선택된 파일: {manualCoverFile.name} (실제 등록할 때 업로드됩니다)
+          </p>
+        )}
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className="mb-1.5 block text-base font-medium text-amber-950">
@@ -391,6 +366,69 @@ export default function ManualBookEntryForm({
             placeholder="저자명을 입력해주세요"
             className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
           />
+        </div>
+        <div>
+          <label className="mb-1.5 block text-base font-medium text-amber-950">
+            등록번호
+          </label>
+          <input
+            type="text"
+            value={manualRegNo}
+            onChange={(e) => {
+              if ((e.nativeEvent as InputEvent).isComposing) {
+                setManualRegNo(e.target.value);
+                return;
+              }
+              setManualRegNo(normalizeRegNoInput(e.target.value));
+            }}
+            onCompositionEnd={(e) =>
+              setManualRegNo(normalizeRegNoInput(e.currentTarget.value))
+            }
+            placeholder="예: MB123456"
+            className={`w-full rounded border bg-white/50 px-4 py-2.5 text-base placeholder:text-amber-900/50 focus:ring-2 focus:outline-none ${
+              manualRegNoError
+                ? 'border-red-400 focus:ring-red-300'
+                : 'border-amber-900/20 focus:ring-amber-900/30'
+            }`}
+          />
+          {manualRegNoError && (
+            <p className="mt-1.5 text-sm text-red-600">{manualRegNoError}</p>
+          )}
+        </div>
+        <div>
+          <label className="mb-1.5 block text-base font-medium text-amber-950">
+            분류코드
+          </label>
+          <div className="flex gap-2">
+            <select
+              value={manualCategoryMain}
+              onChange={(e) => {
+                setManualCategoryMain(e.target.value);
+                setManualCategory('');
+              }}
+              className="w-full rounded border border-amber-900/20 bg-white/50 px-3 py-2.5 text-base text-amber-950 focus:ring-2 focus:ring-amber-900/30 focus:outline-none">
+              <option value="">대분류</option>
+              {manualMainOptions.map(([code, label]) => (
+                <option key={code} value={code}>
+                  {code} {label}
+                </option>
+              ))}
+            </select>
+            <select
+              value={manualCategory}
+              disabled={!manualCategoryMain}
+              onChange={(e) => setManualCategory(e.target.value)}
+              className="w-full rounded border border-amber-900/20 bg-white/50 px-3 py-2.5 text-base text-amber-950 focus:ring-2 focus:ring-amber-900/30 focus:outline-none disabled:opacity-50">
+              <option value="">세부분류</option>
+              {categories
+                .filter((c) => c.main_code === manualCategoryMain)
+                .map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code} {c.label}
+                  </option>
+                ))}
+            </select>
+          </div>
         </div>
         <div>
           <label className="mb-1.5 block text-base font-medium text-amber-950">
@@ -472,34 +510,6 @@ export default function ManualBookEntryForm({
         </div>
         <div>
           <label className="mb-1.5 block text-base font-medium text-amber-950">
-            등록번호
-          </label>
-          <input
-            type="text"
-            value={manualRegNo}
-            onChange={(e) => {
-              if ((e.nativeEvent as InputEvent).isComposing) {
-                setManualRegNo(e.target.value);
-                return;
-              }
-              setManualRegNo(normalizeRegNoInput(e.target.value));
-            }}
-            onCompositionEnd={(e) =>
-              setManualRegNo(normalizeRegNoInput(e.currentTarget.value))
-            }
-            placeholder="예: MB123456"
-            className={`w-full rounded border bg-white/50 px-4 py-2.5 text-base placeholder:text-amber-900/50 focus:ring-2 focus:outline-none ${
-              manualRegNoError
-                ? 'border-red-400 focus:ring-red-300'
-                : 'border-amber-900/20 focus:ring-amber-900/30'
-            }`}
-          />
-          {manualRegNoError && (
-            <p className="mt-1.5 text-sm text-red-600">{manualRegNoError}</p>
-          )}
-        </div>
-        <div>
-          <label className="mb-1.5 block text-base font-medium text-amber-950">
             저자기호
           </label>
           <div className="flex gap-2">
@@ -518,85 +528,17 @@ export default function ManualBookEntryForm({
             </button>
           </div>
         </div>
-        <div className="relative">
+        <div>
           <label className="mb-1.5 block text-base font-medium text-amber-950">
             기증자명
           </label>
           <input
             type="text"
             value={manualDonorName}
-            onChange={(e) => {
-              setManualDonorName(e.target.value);
-              setManualDonorUserId(null);
-              setIsDonorDropdownOpen(true);
-            }}
-            onFocus={() => setIsDonorDropdownOpen(true)}
-            onBlur={() => setIsDonorDropdownOpen(false)}
-            placeholder="이름으로 회원 검색 또는 직접 입력"
+            onChange={(e) => setManualDonorName(e.target.value)}
+            placeholder="기증자명을 입력해주세요"
             className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
           />
-          {manualDonorUserId ? (
-            <p className="mt-1.5 text-sm text-amber-800">✓ 회원과 연결됨</p>
-          ) : (
-            isDonorDropdownOpen &&
-            donorSuggestions.length > 0 && (
-              <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded border border-amber-900/20 bg-white shadow-md">
-                {donorSuggestions.map((donor) => (
-                  <li key={donor.id}>
-                    <button
-                      type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        handleSelectDonor(donor);
-                      }}
-                      className="hover:bg-petal-50 block w-full px-4 py-2 text-left text-base">
-                      {donor.name}
-                      {donor.phone && (
-                        <span className="ml-2 text-sm text-amber-700/70">
-                          {donor.phone}
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )
-          )}
-        </div>
-        <div>
-          <label className="mb-1.5 block text-base font-medium text-amber-950">
-            분류코드
-          </label>
-          <div className="flex gap-2">
-            <select
-              value={manualCategoryMain}
-              onChange={(e) => {
-                setManualCategoryMain(e.target.value);
-                setManualCategory('');
-              }}
-              className="w-full rounded border border-amber-900/20 bg-white/50 px-3 py-2.5 text-base text-amber-950 focus:ring-2 focus:ring-amber-900/30 focus:outline-none">
-              <option value="">대분류</option>
-              {manualMainOptions.map(([code, label]) => (
-                <option key={code} value={code}>
-                  {code} {label}
-                </option>
-              ))}
-            </select>
-            <select
-              value={manualCategory}
-              disabled={!manualCategoryMain}
-              onChange={(e) => setManualCategory(e.target.value)}
-              className="w-full rounded border border-amber-900/20 bg-white/50 px-3 py-2.5 text-base text-amber-950 focus:ring-2 focus:ring-amber-900/30 focus:outline-none disabled:opacity-50">
-              <option value="">세부분류</option>
-              {categories
-                .filter((c) => c.main_code === manualCategoryMain)
-                .map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.code} {c.label}
-                  </option>
-                ))}
-            </select>
-          </div>
         </div>
         <div className="sm:col-span-2">
           <label
@@ -611,24 +553,6 @@ export default function ManualBookEntryForm({
             onChange={(e) => setManualDescription(e.target.value)}
             className="block w-full resize-y rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base leading-relaxed focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
           />
-        </div>
-        <div className="sm:col-span-2">
-          <CoverInput
-            url={manualCoverUrl}
-            preview={manualCoverPreview}
-            onUrlChange={(value) => {
-              setManualCoverUrl(value);
-              if (manualCoverPreview) URL.revokeObjectURL(manualCoverPreview);
-              setManualCoverFile(null);
-              setManualCoverPreview('');
-            }}
-            onApply={applyCoverFile}
-          />
-          {manualCoverFile && (
-            <p className="mt-1.5 text-sm text-amber-800">
-              선택된 파일: {manualCoverFile.name} (실제 등록할 때 업로드됩니다)
-            </p>
-          )}
         </div>
       </div>
       {manualFormError && (

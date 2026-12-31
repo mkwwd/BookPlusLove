@@ -18,7 +18,7 @@ export default function MemberBookLink({
   shelf = false,
   records,
 }: {
-  view: 'active' | 'history' | 'favorites' | 'donations';
+  view: 'active' | 'history' | 'favorites';
   book: MemberBook | null;
   copyKey?: number;
   regNo?: string | null;

@@ -13,8 +13,33 @@ export interface LabelLayout {
   rows: number;
 }
 
-// Millimeters, from the manufacturer specifications for CL941 and CL978.
+export const DEFAULT_LABEL_PRESET = {
+  barcode: 'barcode40',
+  category: 'category48',
+} as const;
+
 export const LABEL_PRESETS = {
+  barcode40: {
+    width: 47,
+    height: 26.85,
+    left: 8,
+    top: 18,
+    gapX: 3,
+    gapY: 0,
+    columns: 4,
+    rows: 10,
+  },
+  category48: {
+    width: 26,
+    height: 28.7,
+    left: 16.5,
+    top: 14.5,
+    gapX: 4,
+    gapY: 4,
+    columns: 6,
+    rows: 8,
+  },
+  // Manufacturer specifications for CL941 and CL978, in millimeters.
   '941': {
     width: 49,
     height: 25.18,
