@@ -2,7 +2,7 @@ import { getImageProps } from 'next/image';
 
 import HeroSectionContent from '@/components/HeroSectionContent';
 
-import styles from './preview.module.css';
+import styles from './home.module.css';
 
 function HeroBackground() {
   const common = {

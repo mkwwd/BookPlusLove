@@ -1,12 +1,12 @@
-:global(html):has(.preview) {
+:global(html):has(.home) {
   scroll-snap-type: y mandatory;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :global(html):has(.preview) {
+  :global(html):has(.home) {
     scroll-behavior: smooth;
   }
 }
-.preview {
+.home {
   --header-height: 5.5rem;
   --panel: max(475px, calc(100svh - var(--header-height)));
   --reading-height: clamp(110px, 18svh, 200px);
@@ -14,11 +14,11 @@
   --serif: 'Batang', 'AppleMyungjo', serif;
   color: #35262e;
 }
-.preview ::selection {
+.home ::selection {
   background: #74223d;
   color: white;
 }
-.preview :is(button, a) {
+.home :is(button, a) {
   cursor: pointer;
 }
 .collection :focus-visible {
@@ -160,12 +160,12 @@
 }
 
 @media (max-width: 639px) {
-  .preview {
+  .home {
     --header-height: 4.75rem;
   }
 }
 @media (max-width: 720px), (max-aspect-ratio: 1/1) {
-  .preview {
+  .home {
     --reading-height: clamp(140px, 21svh, 210px);
   }
   .reading p {
