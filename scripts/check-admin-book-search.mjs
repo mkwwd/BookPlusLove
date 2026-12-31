@@ -27,7 +27,9 @@ function load(file, dependencies, globals = {}) {
   return exports;
 }
 
-function api({ total = 121, authError, dbError, listError } = {}) {
+const bookCopy = load('src/lib/bookCopy.ts', {});
+
+function api({ total = 121, groups, authError, dbError, listError } = {}) {
   const calls = [];
   const supabaseServer = createClient(
     'https://example.supabase.co',
@@ -37,39 +39,51 @@ function api({ total = 121, authError, dbError, listError } = {}) {
       global: {
         fetch: async (url, options) => {
           const params = new URL(url).searchParams;
-          calls.push({ params, method: options.method });
+          const group = params.has('books.or')
+            ? 'text'
+            : params.get('reg_no')?.startsWith('neq.')
+              ? 'partial'
+              : 'exact';
+          const count = groups ? groups[group] : total;
+          calls.push({
+            params,
+            method: options.method,
+            prefer: new Headers(options.headers).get('prefer'),
+          });
           const error =
             dbError ?? (options.method === 'GET' ? listError : null);
           if (error) return Response.json({ message: error }, { status: 500 });
           if (options.method === 'HEAD')
             return new Response(null, {
-              headers: { 'content-range': `*/${total}` },
+              headers: { 'content-range': `*/${count}` },
             });
           const offset = Number(params.get('offset') ?? 0);
           const limit = Number(params.get('limit') ?? 1000);
           const rows = Array.from(
-            { length: Math.max(0, Math.min(limit, total - offset)) },
+            { length: Math.max(0, Math.min(limit, count - offset)) },
             (_, i) => ({
-              id: total - offset - i,
+              id:
+                (groups
+                  ? { exact: 1000, partial: 2000, text: 3000 }[group]
+                  : 0) +
+                count -
+                offset -
+                i,
               reg_no: `MB${String(total - offset - i).padStart(6, '0')}`,
               status: '대여가능',
-              donor_name: null,
-              donor_user_id: null,
+              donor_name: '기증자',
               books: {
                 id: 1,
                 title: 'First book',
                 author: 'Alice',
-                description: 'Summary',
-                volume: '2',
-                series_title: 'Series',
-                book_categories: null,
+                category_code: '010',
                 is_recommended: false,
               },
             }),
           );
           return Response.json(rows, {
             headers: {
-              'content-range': `${offset}-${offset + rows.length - 1}/${total}`,
+              'content-range': `${offset}-${offset + rows.length - 1}/${count}`,
             },
           });
         },
@@ -77,6 +91,7 @@ function api({ total = 121, authError, dbError, listError } = {}) {
     },
   );
   const { GET } = load('src/app/api/admin/books/route.ts', {
+    '@/lib/bookCopy': bookCopy,
     '@/utils/supabase/admin': {
       requireAdmin: async () => ({ error: authError }),
     },
@@ -89,25 +104,31 @@ function api({ total = 121, authError, dbError, listError } = {}) {
   };
 }
 
-test('loads only 50 copies, with a count-only query and deterministic descending order', async () => {
+test('loads only 50 copies, with an exact count in the same query and deterministic descending order', async () => {
   const runtime = api();
   const response = await runtime.get();
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.books.length, 50);
-  assert.equal(body.books[0].description, 'Summary');
-  assert.equal(body.books[0].volume, '2');
-  assert.equal(body.books[0].seriesTitle, 'Series');
+  assert.equal(body.books[0].donorName, '기증자');
+  assert.equal(body.books[0].categoryCode, '010');
+  assert.equal(body.books[0].author, 'Alice');
   assert.equal(body.total, 121);
   assert.equal(body.page, 1);
   assert.equal(body.pageSize, 50);
   assert.deepEqual(
     runtime.calls.map((c) => c.method),
-    ['HEAD', 'GET'],
+    ['GET'],
   );
-  assert.equal(runtime.calls[1].params.get('offset'), '0');
-  assert.equal(runtime.calls[1].params.get('limit'), '50');
-  assert.equal(runtime.calls[1].params.get('order'), 'id.desc');
+  assert.match(runtime.calls[0].prefer, /count=exact/);
+  assert.match(runtime.calls[0].params.get('select'), /donor_name/);
+  assert.doesNotMatch(
+    runtime.calls[0].params.get('select'),
+    /donor_user_id|description/,
+  );
+  assert.equal(runtime.calls[0].params.get('offset'), '0');
+  assert.equal(runtime.calls.at(-1).params.get('limit'), '50');
+  assert.equal(runtime.calls.at(-1).params.get('order'), 'id.desc');
 });
 
 test('second page and a removed last page use the correct bounded range', async () => {
@@ -120,8 +141,11 @@ test('second page and a removed last page use the correct bounded range', async 
     const body = await (await runtime.get(`?page=${requested}`)).json();
     assert.equal(body.page, page);
     assert.equal(body.books.length, length);
-    assert.equal(runtime.calls[1].params.get('offset'), String(offset));
-    assert.equal(runtime.calls.length, 2);
+    assert.equal(runtime.calls.at(-1).params.get('offset'), String(offset));
+    assert.deepEqual(
+      runtime.calls.map((c) => Number(c.params.get('offset'))),
+      requested === page ? [offset] : [(requested - 1) * 50, 0, offset],
+    );
   }
 });
 
@@ -140,8 +164,8 @@ test('all four sorts order the full copy result in the DB before pagination, wit
       `?sort=${sort}&page=2&q=Book&recommended=true`,
     );
     assert.equal(response.status, 200);
-    const [count, rows] = runtime.calls;
-    assert.equal(count.params.get('order'), null);
+    assert.equal(runtime.calls.length, 1);
+    const [rows] = runtime.calls;
     assert.equal(rows.params.get('order'), order, sort);
     assert.equal(
       rows.params.get('books.order'),
@@ -156,15 +180,7 @@ test('all four sorts order the full copy result in the DB before pagination, wit
 });
 
 test('search sends a database OR across registration number, title and author without filtering returned metadata', async () => {
-  for (const input of [
-    'MB005557',
-    'mb005557',
-    ' Mb005557 ',
-    '005557',
-    'First',
-    ' Alice ',
-    '서울',
-  ]) {
+  for (const input of ['First', ' Alice ', '서울']) {
     const runtime = api({ total: 1 });
     const body = await (
       await runtime.get(`?q=${encodeURIComponent(input)}`)
@@ -184,6 +200,74 @@ test('search sends a database OR across registration number, title and author wi
     }
     assert.equal(body.books[0].title, 'First book');
   }
+});
+
+test('registration searches rank exact, partial and text matches without overlaps', async () => {
+  for (const q of ['MB005557', 'mb005557', ' Mb005557 ', '005557', '5557']) {
+    const runtime = api({ groups: { exact: 1, partial: 2, text: 1 } });
+    const body = await (
+      await runtime.get('?q=' + encodeURIComponent(q))
+    ).json();
+    assert.equal(body.total, 4);
+    assert.deepEqual(
+      body.books.map((b) => b.copyId),
+      [1001, 2002, 2001, 3001],
+    );
+    const [exact, partial, text] = runtime.calls.map((c) => c.params);
+    assert.equal(exact.get('reg_no'), 'eq.MB005557');
+    assert.deepEqual(partial.getAll('reg_no'), [
+      'neq.MB005557',
+      'imatch.' + q.trim(),
+    ]);
+    const pattern = JSON.stringify(q.trim());
+    assert.equal(
+      text.get('books.or'),
+      `(title.imatch.${pattern},author.imatch.${pattern})`,
+    );
+    assert.equal(
+      text.get('or'),
+      `(reg_no.is.null,and(reg_no.neq.MB005557,reg_no.not.imatch.${pattern}))`,
+    );
+  }
+});
+
+test('ranked page two spans the remaining registration matches and the first title matches', async () => {
+  const runtime = api({ groups: { exact: 1, partial: 52, text: 60 } });
+  const body = await (
+    await runtime.get('?q=1&page=2&category=010&recommended=true')
+  ).json();
+  assert.equal(body.total, 113);
+  assert.equal(body.books.length, 50);
+  assert.deepEqual(
+    body.books.slice(0, 4).map((b) => b.copyId),
+    [2003, 2002, 2001, 3060],
+  );
+  assert.deepEqual(
+    runtime.calls.map((c) => c.method),
+    ['HEAD', 'HEAD', 'HEAD', 'GET', 'GET'],
+  );
+  for (const { params } of runtime.calls) {
+    assert.equal(params.get('books.category_code'), 'eq.010');
+    assert.equal(params.get('books.is_recommended'), 'eq.true');
+  }
+});
+
+test('field-specific searches restrict matches to the chosen column', async () => {
+  for (const field of ['title', 'author']) {
+    const runtime = api();
+    await runtime.get('?field=' + field + '&q=12');
+    assert.equal(runtime.calls.length, 1);
+    const { params } = runtime.calls[0];
+    assert.equal(params.get('books.or'), '(' + field + '.imatch."12")');
+    assert.match(params.get('select'), /books!inner/);
+    assert.equal(params.has('reg_no'), false);
+  }
+  const runtime = api({ total: 1 });
+  await runtime.get('?field=reg_no&q=12');
+  assert.equal(runtime.calls[0].params.get('reg_no'), 'eq.MB000012');
+  const empty = await (await runtime.get('?field=reg_no&q=invalid')).json();
+  assert.equal(empty.total, 0);
+  assert.equal(runtime.calls.length, 1);
 });
 
 test('special characters are literal search text, not filter or regex syntax', async () => {
@@ -209,34 +293,38 @@ test('empty search has no filter; recommended filter runs on the database for co
   }
 });
 
-test('empty results skip fetching rows and report page one', async () => {
+test('empty out-of-range results retry page one', async () => {
   const runtime = api({ total: 0 });
   const body = await (await runtime.get('?page=3&q=missing')).json();
   assert.deepEqual(body, { books: [], total: 0, page: 1, pageSize: 50 });
-  assert.equal(runtime.calls.length, 1);
+  assert.deepEqual(
+    runtime.calls.map((c) => c.params.get('offset')),
+    ['100', '0'],
+  );
 });
 
 test('category filters count and copies with an inner join alongside search and sorting', async () => {
-  for (const extra of ['', '&q=MB001&recommended=true&sort=title&page=2']) {
+  for (const extra of ['', '&q=Book&recommended=true&sort=title&page=2']) {
     const runtime = api();
     assert.equal((await runtime.get(`?category=010${extra}`)).status, 200);
     for (const { params } of runtime.calls) {
       assert.equal(params.get('books.category_code'), 'eq.010');
       assert.ok(params.get('select').includes('books!inner('));
     }
-    assert.equal(runtime.calls[1].params.get('limit'), '50');
+    assert.equal(runtime.calls.at(-1).params.get('limit'), '50');
   }
   const empty = api({ total: 0 });
   const result = await (await empty.get('?category=999&page=3')).json();
   assert.equal(result.total, 0);
   assert.equal(result.page, 1);
-  assert.equal(empty.calls.length, 1);
+  assert.equal(empty.calls.length, 2);
+  assert.equal(empty.calls.at(-1).params.get('offset'), '0');
 });
 
 test('missing-category filter applies to count and copies alongside search, recommendation and sorting', async () => {
   const runtime = api();
   const response = await runtime.get(
-    '?category=none&q=MB001&recommended=true&sort=title&page=2',
+    '?category=none&q=Book&recommended=true&sort=title&page=2',
   );
   assert.equal(response.status, 200);
   for (const { params } of runtime.calls) {
@@ -245,17 +333,19 @@ test('missing-category filter applies to count and copies alongside search, reco
     assert.equal(params.get('books.is_recommended'), 'eq.true');
     assert.ok(params.get('or').includes('reg_no.imatch.'));
   }
-  assert.equal(runtime.calls[1].params.get('limit'), '50');
-  assert.equal(runtime.calls[1].params.get('offset'), '50');
+  assert.equal(runtime.calls.at(-1).params.get('limit'), '50');
+  assert.equal(runtime.calls.at(-1).params.get('offset'), '50');
   const empty = api({ total: 0 });
   const body = await (await empty.get('?category=none&page=2')).json();
   assert.equal(body.total, 0);
   assert.equal(body.page, 1);
-  assert.equal(empty.calls.length, 1);
+  assert.equal(empty.calls.length, 2);
+  assert.equal(empty.calls.at(-1).params.get('offset'), '0');
 });
 
 test('invalid input and non-admin requests do not access the database', async () => {
   for (const params of [
+    '?field=unknown',
     '?page=0',
     '?page=-1',
     '?page=1.5',
@@ -285,7 +375,9 @@ test('count and list errors are reported instead of an empty success', async () 
     { dbError: 'count failed' },
     { listError: 'list failed' },
   ]) {
-    const response = await api(options).get();
+    const response = await api(options).get(
+      options.dbError ? '?q=1&page=2' : '',
+    );
     assert.equal(response.status, 500);
     assert.equal(
       (await response.json()).error,
@@ -318,7 +410,7 @@ test('book route passes category parameters to a keyed list so clearing or chang
   }
 });
 
-function ui(categoryCode = '', categoryView = false) {
+function ui(categoryCode = '', categoryView = false, view) {
   const states = [];
   const effects = [];
   const timers = new Map();
@@ -341,6 +433,8 @@ function ui(categoryCode = '', categoryView = false) {
   const { default: Page } = load(
     'src/components/BookManagementList.tsx',
     {
+      '@/lib/bookCopy': bookCopy,
+      '@/lib/regNo': load('src/lib/regNo.ts', {}),
       react: {
         useState(initial) {
           const i = cursor++;
@@ -410,10 +504,10 @@ function ui(categoryCode = '', categoryView = false) {
   });
   const renderHeader = categoryView
     ? undefined
-    : AdminPage({ categoryCode }).props.renderHeader;
+    : AdminPage({ categoryCode, view }).props.renderHeader;
   runtime.render = () => {
     cursor = 0;
-    return nodes(Page({ categoryCode, renderHeader }));
+    return nodes(Page({ categoryCode, renderHeader, view }));
   };
   runtime.flush = () => {
     for (const callback of timers.values()) callback();
@@ -422,21 +516,87 @@ function ui(categoryCode = '', categoryView = false) {
   return runtime;
 }
 
+test('recent registrations show a removable seven-day filter and request only recent copies', async () => {
+  const runtime = ui('', false, 'recent');
+  const tree = runtime.render();
+  assert.ok(tree.some((node) => node.props.children === '최근 7일 신규 등록'));
+  assert.ok(
+    tree.some(
+      (node) =>
+        node.props['aria-label'] === '필터 해제' &&
+        node.props.href === '/admin/books',
+    ),
+  );
+  await runtime.query.queryFn({});
+  const url = new URL(runtime.calls[0].url, 'http://localhost');
+  assert.equal(url.searchParams.get('view'), 'recent');
+  assert.ok(runtime.query.queryKey.includes('recent'));
+  const db = api();
+  const week = 7 * 24 * 60 * 60 * 1000;
+  const start = Date.now() - week;
+  await db.get(url.search);
+  const filter = db.calls[0].params.get('created_at');
+  assert.match(filter, /^gte\./);
+  const cutoff = Date.parse(filter.slice(4));
+  assert.ok(cutoff >= start && cutoff <= Date.now() - week);
+});
+
+test('changing the search field keeps the keyword and resets pagination', async () => {
+  const runtime = ui();
+  runtime
+    .render()
+    .find((node) => node.props['aria-label'] === '도서 검색어')
+    .props.onChange({
+      nativeEvent: { isComposing: false },
+      target: { value: '서울' },
+    });
+  runtime.render();
+  runtime.flush();
+  for (const [field, label] of [
+    ['title', '제목'],
+    ['author', '저자'],
+    ['reg_no', '등록번호'],
+    ['all', '전체'],
+  ]) {
+    runtime
+      .render()
+      .find((node) => node.type === 'button' && node.props.children === '다음')
+      .props.onClick();
+    const tree = runtime.render();
+    assert.ok(runtime.query.queryKey.includes(2));
+    const group = tree.find(
+      (node) => node.props['aria-label'] === '도서 검색 조건',
+    );
+    nodes(group)
+      .find((node) => node.props.children === label)
+      .props.onClick();
+    runtime.render();
+    await runtime.query.queryFn({});
+    const params = new URL(runtime.calls.at(-1).url, 'http://localhost')
+      .searchParams;
+    assert.equal(params.get('field'), field);
+    assert.equal(params.get('q'), '서울');
+    assert.equal(params.get('page'), '1');
+    assert.ok(runtime.query.queryKey.includes(field));
+  }
+});
+
 test('category-scoped book lists retain the filter across search, sort and pages', async () => {
   const runtime = ui('010');
   let tree = runtime.render();
   assert.ok(
     tree.some(
       (node) =>
-        node.props['aria-label'] === '분류 필터 해제' &&
+        node.props['aria-label'] === '필터 해제' &&
         node.props.href === '/admin/books',
     ),
   );
   tree
-    .find(
-      (node) => node.props['aria-label'] === '제목, 저자 또는 등록번호 검색',
-    )
-    .props.onChange({ target: { value: 'MB001' } });
+    .find((node) => node.props['aria-label'] === '도서 검색어')
+    .props.onChange({
+      nativeEvent: { isComposing: false },
+      target: { value: 'MB001' },
+    });
   runtime.render();
   runtime.flush();
   tree = runtime.render();
@@ -465,7 +625,7 @@ test('missing-category list displays its name, retains the query and can clear t
   assert.ok(
     tree.some(
       (node) =>
-        node.props['aria-label'] === '분류 필터 해제' &&
+        node.props['aria-label'] === '필터 해제' &&
         node.props.href === '/admin/books',
     ),
   );
@@ -482,9 +642,7 @@ test('missing-category list displays its name, retains the query and can clear t
 test('search and sorting sit after the tabs and before the table while management links stay in the heading', () => {
   const tree = ui().render();
   const index = (predicate) => tree.findIndex(predicate);
-  const search = index(
-    (node) => node.props['aria-label'] === '제목, 저자 또는 등록번호 검색',
-  );
+  const search = index((node) => node.props['aria-label'] === '도서 검색어');
   const sort = index((node) => node.props['aria-label'] === '도서 정렬');
   const tab = index(
     (node) => node.type === 'button' && node.props.children === '추천 도서',
@@ -493,7 +651,8 @@ test('search and sorting sit after the tabs and before the table while managemen
   assert.ok(search > tab && search < table);
   assert.ok(sort > tab && sort < table);
   for (const href of ['/admin/categories', '/admin/books/new']) {
-    assert.ok(index((node) => node.props.href === href) < tab);
+    const link = index((node) => node.props.href === href);
+    assert.ok(link >= 0 && link < tab);
   }
 });
 
@@ -501,15 +660,9 @@ test('category list controls keep search and editing without global navigation',
   const runtime = ui('010', true);
   const tree = runtime.render();
   assert.ok(!tree.some((node) => node.type === 'h2'));
-  assert.ok(
-    !tree.some((node) => node.props['aria-label'] === '분류 필터 해제'),
-  );
+  assert.ok(!tree.some((node) => node.props['aria-label'] === '필터 해제'));
   assert.ok(!tree.some((node) => node.props.href?.startsWith('/admin/')));
-  assert.ok(
-    tree.some(
-      (node) => node.props['aria-label'] === '제목, 저자 또는 등록번호 검색',
-    ),
-  );
+  assert.ok(tree.some((node) => node.props['aria-label'] === '도서 검색어'));
   assert.ok(tree.some((node) => node.props['aria-label'] === '수정'));
   await runtime.query.queryFn({});
   assert.equal(
@@ -566,7 +719,7 @@ test('all-books selection stays pinned left and management stays pinned right', 
   assert.ok(actions);
   for (const cell of [header, actions]) {
     const classes = cell.props.className.split(' ');
-    for (const name of ['sticky', 'right-0', 'z-10', 'bg-white', 'min-w-24'])
+    for (const name of ['sticky', 'right-0', 'z-10', 'bg-white', 'min-w-16'])
       assert.ok(classes.includes(name), `${cell.type}: ${name}`);
   }
   assert.ok(
@@ -575,12 +728,12 @@ test('all-books selection stays pinned left and management stays pinned right', 
   const buttons = nodes(actions).filter((node) => node.type === 'button');
   assert.deepEqual(
     buttons.map((node) => node.props['aria-label']),
-    ['수정', '삭제'],
+    ['수정'],
   );
   buttons[0].props.onClick();
   assert.equal(
     runtime.render().find((node) => node.type?.name === 'EditBookForm').props
-      .book.copyId,
+      .copyId,
     1,
   );
 });
@@ -638,10 +791,11 @@ test('the label button counts selected copies and opens their review before prin
   checkbox(tree).props.onChange({ target: { checked: true } });
   runtime
     .render()
-    .find(
-      (node) => node.props?.['aria-label'] === '제목, 저자 또는 등록번호 검색',
-    )
-    .props.onChange({ target: { value: 'nothing' } });
+    .find((node) => node.props?.['aria-label'] === '도서 검색어')
+    .props.onChange({
+      nativeEvent: { isComposing: false },
+      target: { value: 'nothing' },
+    });
   runtime.render();
   runtime.flush();
   runtime.result.data = { ...runtime.result.data, page: 1, books: [] };
@@ -713,10 +867,11 @@ test('sort labels, query key and page reset follow the chosen order without clea
     ],
   );
   tree
-    .find(
-      (node) => node.props?.['aria-label'] === '제목, 저자 또는 등록번호 검색',
-    )
-    .props.onChange({ target: { value: 'Book' } });
+    .find((node) => node.props?.['aria-label'] === '도서 검색어')
+    .props.onChange({
+      nativeEvent: { isComposing: false },
+      target: { value: 'Book' },
+    });
   runtime.render();
   runtime.flush();
   for (const sort of ['reg_no', 'category', 'title', 'latest']) {
@@ -752,6 +907,60 @@ test('sort labels, query key and page reset follow the chosen order without clea
   assert.equal(params.get('recommended'), 'true');
 });
 
+test('search clears the draft, keeps leading zeros in results and resets only the keyword', async () => {
+  const runtime = ui('010');
+  runtime.result.data.total = 866;
+  const input = () =>
+    runtime.render().find((node) => node.props['aria-label'] === '도서 검색어')
+      .props;
+  input().onChange({ nativeEvent: {}, target: { value: '003' } });
+  runtime.render();
+  runtime.flush();
+  assert.equal(input().value, '');
+  runtime.flush();
+  const tree = runtime.render();
+  const status = tree.find((node) => node.props.role === 'status');
+  assert.equal(status.props.children.join(''), '"003" 검색 결과 866권');
+  await runtime.query.queryFn({});
+  assert.equal(
+    new URL(runtime.calls.at(-1).url, 'http://localhost').searchParams.get('q'),
+    '003',
+  );
+  tree
+    .find((node) => node.props['aria-label'] === '검색 초기화')
+    .props.onClick();
+  runtime.render();
+  await runtime.query.queryFn({});
+  const params = new URL(runtime.calls.at(-1).url, 'http://localhost')
+    .searchParams;
+  assert.equal(params.has('q'), false);
+  assert.equal(params.get('category'), '010');
+  assert.equal(params.get('page'), '1');
+});
+
+test('Enter submits immediately after Korean composition finishes', () => {
+  const runtime = ui();
+  const input = () =>
+    runtime.render().find((node) => node.props['aria-label'] === '도서 검색어')
+      .props;
+  input().onCompositionStart();
+  input().onChange({
+    nativeEvent: { isComposing: true },
+    target: { value: '서' },
+  });
+  runtime.render();
+  runtime.flush();
+  assert.equal(input().value, '서');
+  input().onCompositionEnd({ currentTarget: { value: '서울' } });
+  input().onKeyDown({
+    key: 'Enter',
+    nativeEvent: { isComposing: false },
+    preventDefault() {},
+  });
+  assert.equal(input().value, '');
+  assert.ok(runtime.query.queryKey.includes('서울'));
+});
+
 test('search is debounced, resets to page one, and recommended tab has its own DB filter', async () => {
   const runtime = ui();
   let tree = runtime.render();
@@ -761,10 +970,11 @@ test('search is debounced, resets to page one, and recommended tab has its own D
   tree = runtime.render();
   const before = JSON.stringify(runtime.query.queryKey);
   tree
-    .find(
-      (node) => node.props?.['aria-label'] === '제목, 저자 또는 등록번호 검색',
-    )
-    .props.onChange({ target: { value: ' mb005557 ' } });
+    .find((node) => node.props?.['aria-label'] === '도서 검색어')
+    .props.onChange({
+      nativeEvent: { isComposing: false },
+      target: { value: ' mb005557 ' },
+    });
   runtime.render();
   assert.equal(JSON.stringify(runtime.query.queryKey), before);
   runtime.flush();
@@ -772,7 +982,7 @@ test('search is debounced, resets to page one, and recommended tab has its own D
   await runtime.query.queryFn({});
   let params = new URL(runtime.calls.at(-1).url, 'http://localhost')
     .searchParams;
-  assert.equal(params.get('q'), 'mb005557');
+  assert.equal(params.get('q'), 'MB005557');
   assert.equal(params.get('page'), '1');
   tree
     .find(

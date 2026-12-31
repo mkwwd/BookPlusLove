@@ -20,9 +20,7 @@ export default async function MyPage({
   if (!member) redirect('/login');
   const { view } = await searchParams;
   const initialTab =
-    view === 'history' || view === 'favorites' || view === 'donations'
-      ? view
-      : 'active';
+    view === 'history' || view === 'favorites' ? view : 'active';
   const active = await activeLoans(member.id).catch(() => null);
   return (
     <MemberPage

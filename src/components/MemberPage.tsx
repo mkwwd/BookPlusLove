@@ -23,7 +23,6 @@ import {
   loanDay,
   loanStatus,
   type MemberBook,
-  type MemberDonation,
   type MemberLoan,
   type MemberList,
   type MemberProfile,
@@ -36,7 +35,6 @@ const tabs = [
   ['active', '대출 중'],
   ['history', '반납 내역'],
   ['favorites', '관심 도서'],
-  ['donations', '기증 도서'],
   ['profile', '내 정보'],
 ] as const;
 
@@ -63,7 +61,7 @@ async function loadMemberData<T>(
 
 function useMemberList<T>(
   user: string,
-  view: 'history' | 'favorites' | 'donations',
+  view: 'history' | 'favorites',
   enabled: boolean,
 ) {
   const query = useInfiniteQuery({
@@ -469,48 +467,6 @@ function Profile({
   );
 }
 
-function Donations({
-  donations,
-  total,
-}: {
-  donations: MemberDonation[];
-  total: number;
-}) {
-  return (
-    <section aria-labelledby="member-donations-heading">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2
-          id="member-donations-heading"
-          className="font-serif text-2xl text-amber-950">
-          기증한 도서
-        </h2>
-        {!!donations?.length && (
-          <span className="text-sm text-amber-800">
-            {total.toLocaleString('ko-KR')}권
-          </span>
-        )}
-      </div>
-      {!donations.length ? (
-        <SectionMessage>아직 기증한 도서가 없어요.</SectionMessage>
-      ) : (
-        <ul className={rowsClass}>
-          {donations.map(({ copyId, regNo, book }) => (
-            <li
-              key={copyId}
-              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-3 sm:px-4">
-              <MemberBookLink view="donations" book={book} copyKey={copyId} />
-              <span className="text-sm text-amber-800 tabular-nums">
-                <span className="sr-only">등록번호 </span>
-                {regNo}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
 export default function MemberPage({
   profile,
   active,
@@ -542,11 +498,6 @@ export default function MemberPage({
     // Keep the row in place until its cover has finished returning.
     tab === 'favorites' && !dialog.source,
   );
-  const donations = useMemberList<MemberDonation>(
-    profile.userId,
-    'donations',
-    tab === 'donations',
-  );
   const grouped = [
     ...new Map(history.items.map((item) => [item.key, item])).values(),
   ];
@@ -570,7 +521,7 @@ export default function MemberPage({
         <div
           role="group"
           aria-label="마이페이지 보기"
-          className="mt-6 grid grid-cols-5 border-b border-amber-900/15 sm:flex sm:gap-3">
+          className="mt-6 grid grid-cols-4 border-b border-amber-900/15 sm:flex sm:gap-3">
           {tabs.map(([value, title]) => (
             <button
               key={value}
@@ -609,12 +560,6 @@ export default function MemberPage({
               />
             )}
             <ListControls query={favorites.query} />
-          </div>
-          <div id="member-panel-donations" hidden={tab !== 'donations'}>
-            {donations.query.data && (
-              <Donations donations={donations.items} total={donations.total} />
-            )}
-            <ListControls query={donations.query} />
           </div>
           <div id="member-panel-profile" hidden={tab !== 'profile'}>
             <Profile initial={profile} visible={tab === 'profile'} />

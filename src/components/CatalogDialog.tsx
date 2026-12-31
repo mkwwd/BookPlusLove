@@ -43,7 +43,7 @@ export function useCatalogDialog(label: '홈' | '마이페이지' | '분야별 �
       ? /^home-(?:(?:new|recommended)-)?\d+$/
       : label === '분야별 도서'
         ? /^(choice|latest|popular)-\d+$/
-        : /^(active|history|favorites|donations)-(?:\d+-)?\d+$/;
+        : /^(active|history|favorites)-(?:\d+-)?\d+$/;
   const current = selected && pattern.test(selected) ? selected : undefined;
   if (current && source !== current) setSource(current);
   const id = Number(source?.split('-').at(-1) ?? 0);

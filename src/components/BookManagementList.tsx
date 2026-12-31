@@ -74,7 +74,6 @@ export interface BookRow {
 }
 
 interface EditableBook extends BookRow {
-  donorUserId: number | null;
   description: string | null;
   volume: string | null;
   seriesTitle: string | null;
@@ -300,8 +299,6 @@ function LoadedEditBookForm({
           authorCode,
           category,
           donorName,
-          donorUserId:
-            donorName.trim() === book.donorName ? book.donorUserId : null,
           regNo,
           status,
           aladinItemId: book.aladinItemId,
@@ -351,7 +348,7 @@ function LoadedEditBookForm({
   };
 
   return (
-    <div className="space-y-4">
+    <div data-edit-book className="space-y-4">
       <CoverInput
         editable
         url={coverUrl}
@@ -371,34 +368,62 @@ function LoadedEditBookForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className="mb-1.5 block text-base font-medium text-amber-950">
+            등록번호 <span className="text-red-600">*</span>
+          </label>
+          <input
+            type="text"
+            value={regNo}
+            onChange={(e) => {
+              if ((e.nativeEvent as InputEvent).isComposing) {
+                setRegNo(e.target.value);
+                return;
+              }
+              setRegNo(normalizeRegNoInput(e.target.value));
+            }}
+            onCompositionEnd={(e) =>
+              setRegNo(normalizeRegNoInput(e.currentTarget.value))
+            }
+            className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
+          />
+        </div>
+        <div>
+          <p className="mb-1.5 text-base font-medium text-amber-950">
+            추천 도서
+          </p>
+          <button
+            type="button"
+            disabled={isChangingRecommendation || book.bookId === null}
+            onClick={() =>
+              changeRecommendation({
+                bookId: book.bookId,
+                isRecommended: !isRecommended,
+              })
+            }
+            className="hover:bg-petal-50 inline-flex min-h-11 items-center gap-2 rounded border border-amber-900/30 bg-white px-4 py-2.5 text-base font-medium text-amber-950 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-900 disabled:opacity-50">
+            <Star
+              aria-hidden="true"
+              className={`h-4 w-4 shrink-0 ${isRecommended ? 'fill-amber-300 text-amber-800' : ''}`}
+            />
+            {isChangingRecommendation
+              ? '반영 중...'
+              : isRecommended
+                ? '추천 해제'
+                : '추천 도서로 지정'}
+          </button>
+          {recommendationError && (
+            <p role="alert" className="mt-1.5 text-sm text-red-700">
+              {recommendationError.message}
+            </p>
+          )}
+        </div>
+        <div className="sm:col-span-2">
+          <label className="mb-1.5 block text-base font-medium text-amber-950">
             제목 <span className="text-red-600">*</span>
           </label>
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
-          />
-        </div>
-        <div>
-          <label className="mb-1.5 block text-base font-medium text-amber-950">
-            저자
-          </label>
-          <input
-            type="text"
-            value={author}
-            onChange={(e) => setAuthor(e.target.value)}
-            className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
-          />
-        </div>
-        <div>
-          <label className="mb-1.5 block text-base font-medium text-amber-950">
-            출판사
-          </label>
-          <input
-            type="text"
-            value={publisher}
-            onChange={(e) => setPublisher(e.target.value)}
             className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
           />
         </div>
@@ -427,6 +452,28 @@ function LoadedEditBookForm({
           {isbnLookupError && (
             <p className="mt-1.5 text-sm text-red-600">{isbnLookupError}</p>
           )}
+        </div>
+        <div>
+          <label className="mb-1.5 block text-base font-medium text-amber-950">
+            저자
+          </label>
+          <input
+            type="text"
+            value={author}
+            onChange={(e) => setAuthor(e.target.value)}
+            className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="mb-1.5 block text-base font-medium text-amber-950">
+            출판사
+          </label>
+          <input
+            type="text"
+            value={publisher}
+            onChange={(e) => setPublisher(e.target.value)}
+            className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
+          />
         </div>
         <div>
           <label className="mb-1.5 block text-base font-medium text-amber-950">
@@ -465,26 +512,6 @@ function LoadedEditBookForm({
         </div>
         <div>
           <label className="mb-1.5 block text-base font-medium text-amber-950">
-            등록번호 <span className="text-red-600">*</span>
-          </label>
-          <input
-            type="text"
-            value={regNo}
-            onChange={(e) => {
-              if ((e.nativeEvent as InputEvent).isComposing) {
-                setRegNo(e.target.value);
-                return;
-              }
-              setRegNo(normalizeRegNoInput(e.target.value));
-            }}
-            onCompositionEnd={(e) =>
-              setRegNo(normalizeRegNoInput(e.currentTarget.value))
-            }
-            className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
-          />
-        </div>
-        <div>
-          <label className="mb-1.5 block text-base font-medium text-amber-950">
             상태
           </label>
           <select
@@ -497,36 +524,6 @@ function LoadedEditBookForm({
               </option>
             ))}
           </select>
-        </div>
-        <div>
-          <p className="mb-1.5 text-base font-medium text-amber-950">
-            추천 도서
-          </p>
-          <button
-            type="button"
-            disabled={isChangingRecommendation || book.bookId === null}
-            onClick={() =>
-              changeRecommendation({
-                bookId: book.bookId,
-                isRecommended: !isRecommended,
-              })
-            }
-            className="hover:bg-petal-50 inline-flex min-h-11 items-center gap-2 rounded border border-amber-900/30 bg-white px-4 py-2.5 text-base font-medium text-amber-950 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-900 disabled:opacity-50">
-            <Star
-              aria-hidden="true"
-              className={`h-4 w-4 shrink-0 ${isRecommended ? 'fill-amber-300 text-amber-800' : ''}`}
-            />
-            {isChangingRecommendation
-              ? '반영 중...'
-              : isRecommended
-                ? '추천 해제'
-                : '추천 도서로 지정'}
-          </button>
-          {recommendationError && (
-            <p role="alert" className="mt-1.5 text-sm text-red-700">
-              {recommendationError.message}
-            </p>
-          )}
         </div>
         <div>
           <label className="mb-1.5 block text-base font-medium text-amber-950">
@@ -629,31 +626,32 @@ function LoadedEditBookForm({
         </label>
       </div>
 
-      {(formError || saveError) && (
-        <p className="text-sm text-red-600">
-          {formError ?? saveError?.message}
-        </p>
-      )}
+      <div className="sticky bottom-0 z-10 -mx-6 border-t border-amber-900/10 bg-white px-6 py-4 sm:-mx-8 sm:px-8">
+        {(formError || saveError) && (
+          <p role="alert" className="mb-3 text-sm text-red-600">
+            {formError ?? saveError?.message}
+          </p>
+        )}
+        <div className="flex items-center justify-end gap-3">
+          {onDelete && (
+            <button
+              type="button"
+              disabled={isDeleting}
+              onClick={onDelete}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-red-800/30 py-3 text-base font-medium text-red-800 transition hover:bg-red-50 disabled:opacity-50 sm:mr-auto sm:w-auto sm:px-6">
+              <Trash2 className="h-4 w-4" />
+              {isDeleting ? '삭제 중...' : '도서 삭제'}
+            </button>
+          )}
 
-      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
-        {onDelete && (
           <button
             type="button"
-            disabled={isDeleting}
-            onClick={onDelete}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-red-800/30 py-3 text-base font-medium text-red-800 transition hover:bg-red-50 disabled:opacity-50 sm:mr-auto sm:w-auto sm:px-6">
-            <Trash2 className="h-4 w-4" />
-            {isDeleting ? '삭제 중...' : '도서 삭제'}
+            disabled={isSaving}
+            onClick={handleSave}
+            className="w-full rounded bg-red-900 py-3 text-lg font-medium text-white transition hover:bg-red-800 disabled:opacity-50 sm:w-auto sm:px-8">
+            {isSaving ? '저장 중...' : '저장'}
           </button>
-        )}
-
-        <button
-          type="button"
-          disabled={isSaving}
-          onClick={handleSave}
-          className="w-full rounded bg-red-900 py-3 text-lg font-medium text-white transition hover:bg-red-800 disabled:opacity-50 sm:w-auto sm:px-8">
-          {isSaving ? '저장 중...' : '저장'}
-        </button>
+        </div>
       </div>
 
       {lookupResult && (
@@ -702,6 +700,7 @@ export default function BookManagementList({
     });
   const [activeTab, setActiveTab] = useState<'all' | 'recommended'>('all');
   const [searchText, setSearchText] = useState('');
+  const [isComposing, setIsComposing] = useState(false);
   const [searchField, setSearchField] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [editingBook, setEditingBook] = useState<BookRow | null>(null);
@@ -727,14 +726,17 @@ export default function BookManagementList({
     });
   };
 
+  function applySearch(value: string) {
+    setSearchQuery(value.trim());
+    setSearchText('');
+    setCurrentPage(1);
+  }
+
   useEffect(() => {
-    if (searchText.trim() === searchQuery) return;
-    const timer = setTimeout(() => {
-      setSearchQuery(searchText.trim());
-      setCurrentPage(1);
-    }, 300);
+    if (isComposing || !searchText.trim() || activeTab !== 'all') return;
+    const timer = setTimeout(() => applySearch(searchText), 800);
     return () => clearTimeout(timer);
-  }, [searchText, searchQuery]);
+  }, [searchText, isComposing, activeTab]);
 
   const querySearch = activeTab === 'all' ? searchQuery : '';
 
@@ -915,9 +917,22 @@ export default function BookManagementList({
                       setSearchText(e.target.value);
                     else updateSearchText(e.target.value);
                   }}
-                  onCompositionEnd={(e) =>
-                    updateSearchText(e.currentTarget.value)
-                  }
+                  onCompositionStart={() => setIsComposing(true)}
+                  onCompositionEnd={(e) => {
+                    setIsComposing(false);
+                    updateSearchText(e.currentTarget.value);
+                  }}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === 'Enter' &&
+                      !e.nativeEvent.isComposing &&
+                      !isComposing &&
+                      searchText.trim()
+                    ) {
+                      e.preventDefault();
+                      applySearch(searchText);
+                    }
+                  }}
                   maxLength={200}
                   aria-label="도서 검색어"
                   placeholder={
@@ -959,11 +974,27 @@ export default function BookManagementList({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {data && !listError && (
-          <p className="text-base text-amber-800">
-            {querySearch ? '검색 결과' : categoryCode ? '분류 도서' : '전체'}{' '}
-            {data.total.toLocaleString()}권
-          </p>
+        {(querySearch || (data && !listError)) && (
+          <div className="flex min-w-0 items-center gap-2 text-base text-amber-800">
+            <p role="status" className="wrap-anywhere">
+              {querySearch
+                ? `"${querySearch}" 검색 결과`
+                : categoryCode
+                  ? '분류 도서'
+                  : '전체'}
+              {data && !listError && ` ${data.total.toLocaleString()}권`}
+            </p>
+            {querySearch && (
+              <button
+                type="button"
+                aria-label="검색 초기화"
+                title="검색 초기화"
+                onClick={() => applySearch('')}
+                className="hover:bg-petal-100 shrink-0 rounded-full p-1.5 text-amber-900">
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         )}
         <label className="ml-auto flex items-center gap-2 text-base text-amber-900">
           <ArrowDownWideNarrow aria-hidden="true" className="size-4" />
@@ -1094,7 +1125,7 @@ export default function BookManagementList({
                   <th className="px-5 py-3 font-medium">기증자명</th>
                   <th className="px-5 py-3 font-medium">카테고리</th>
                   <th className="px-5 py-3 font-medium">상태</th>
-                  <th className="sticky right-0 z-10 w-24 min-w-24 bg-white px-5 py-3 text-center font-medium shadow-sm">
+                  <th className="sticky right-0 z-10 w-16 min-w-16 bg-white px-2 py-3 text-center font-medium shadow-sm">
                     관리
                   </th>
                 </tr>
@@ -1198,8 +1229,8 @@ export default function BookManagementList({
                           {book.status}
                         </span>
                       </td>
-                      <td className="sticky right-0 z-10 w-24 min-w-24 bg-white px-5 py-3 shadow-sm">
-                        <div className="flex justify-center gap-2">
+                      <td className="sticky right-0 z-10 w-16 min-w-16 bg-white px-2 py-3 shadow-sm">
+                        <div className="flex justify-center">
                           <button
                             type="button"
                             aria-label="수정"
@@ -1209,16 +1240,6 @@ export default function BookManagementList({
                             }}
                             className="text-petal-600 hover:text-amber-950">
                             <SquarePen className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="삭제"
-                            disabled={
-                              isDeleting && deletingCopyId === book.copyId
-                            }
-                            onClick={() => handleDelete(book)}
-                            className="text-petal-600 hover:text-red-800 disabled:opacity-40">
-                            <Trash2 className="h-4 w-4" />
                           </button>
                         </div>
                       </td>

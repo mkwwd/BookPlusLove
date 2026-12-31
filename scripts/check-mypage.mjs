@@ -167,6 +167,7 @@ function load(path, dependencies = {}) {
     {
       exports,
       Response,
+      URL,
       TextEncoder,
       require: (name) => {
         assert.ok(name in dependencies, name);
@@ -389,59 +390,11 @@ test('loans and favorites are loaded using only the member filter', async () => 
   ]);
 });
 
-test('donations filter by the member ID and retain each donated copy', async () => {
-  const book = {
-    id: 7,
-    title: 'Book',
-    author: 'Author',
-    cover_url: '/donation.jpg',
-  };
-  const rows = [
-    { id: 9, reg_no: 'MB000009', books: book },
-    { id: 8, reg_no: 'MB000008', books: [book] },
-  ];
-  const filters = [];
-  const query = {
-    select(fields) {
-      assert.equal(fields, 'id, reg_no, books(id, title, author, cover_url)');
-      return this;
-    },
-    eq(...filter) {
-      filters.push(filter);
-      return this;
-    },
-    order() {
-      return this;
-    },
-    range() {
-      return this;
-    },
-    async returns() {
-      return { data: rows, error: null };
-    },
-  };
-  const { memberDonations } = load('src/utils/supabase/mypage.ts', {
-    '@/lib/mypage': load('src/lib/mypage.ts'),
-    '@/lib/email': {},
-    '@/utils/supabase/session': {},
-    '@/utils/supabase/server': {
-      supabaseServer: {
-        from(table) {
-          assert.equal(table, 'book_copies');
-          return query;
-        },
-      },
-    },
+test('the former donations view is rejected before querying a member', async () => {
+  const { GET } = load('src/app/api/mypage/route.ts', {
+    '@/lib/mypage': { MEMBER_PAGE_SIZE: 12 },
+    '@/utils/supabase/mypage': {},
   });
-  const { items: donations } = await memberDonations(0, 0);
-  assert.equal(donations[0].book.coverUrl, book.cover_url);
-  assert.deepEqual(filters, [['donor_user_id', 0]]);
-  assert.deepEqual(
-    Array.from(donations, (row) => row.regNo),
-    ['MB000009', 'MB000008'],
-  );
-  assert.deepEqual(
-    Array.from(donations, (row) => row.book.id),
-    [7, 7],
-  );
+  const response = await GET(new Request('https://example.org/api/mypage?view=donations'));
+  assert.equal(response.status, 400);
 });

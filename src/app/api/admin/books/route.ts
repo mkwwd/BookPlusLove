@@ -21,7 +21,6 @@ interface IncomingBook {
   category: string;
   authorCode: string;
   donorName: string;
-  donorUserId?: number | null;
   regNo: string;
 }
 
@@ -347,8 +346,10 @@ async function registerBooks(books: IncomingBook[]) {
       .insert({
         book_id: bookId,
         reg_no: book.regNo.trim(),
-        donor_name: book.donorName?.trim() || null,
-        donor_user_id: book.donorUserId ?? null,
+        donor_name:
+          typeof book.donorName === 'string'
+            ? book.donorName.trim() || null
+            : null,
       });
 
     if (insertCopyError) {

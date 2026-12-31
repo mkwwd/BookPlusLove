@@ -17,12 +17,6 @@ export type MemberLoan = {
   returnedAt: string | null;
 };
 
-export type MemberDonation = {
-  copyId: number;
-  regNo: string;
-  book: MemberBook | null;
-};
-
 export type ReturnedBook = {
   key: string;
   book: MemberBook | null;

@@ -21,7 +21,7 @@ export async function GET(
   const { data, error } = await supabaseServer
     .from('book_copies')
     .select(
-      `copyId:id, regNo:reg_no, status, donorName:donor_name, donorUserId:donor_user_id,
+      `copyId:id, regNo:reg_no, status, donorName:donor_name,
       books(bookId:id, isbn, title, author, publisher, coverUrl:cover_url, description,
         volume, seriesTitle:series_title, page, price, pubDate:pub_date, authorCode:author_code,
         categoryCode:category_code, isRecommended:is_recommended, aladinItemId:aladin_item_id,
@@ -45,7 +45,6 @@ export async function GET(
     regNo: data.regNo,
     status: data.status,
     donorName: data.donorName,
-    donorUserId: data.donorUserId,
     ...fields,
     categoryMain: category?.main_code ?? null,
   });
@@ -202,8 +201,6 @@ async function updateBook(
         typeof body?.donorName === 'string'
           ? body.donorName.trim() || null
           : null,
-      donor_user_id:
-        typeof body?.donorUserId === 'number' ? body.donorUserId : null,
     })
     .eq('id', copyIdNum);
 

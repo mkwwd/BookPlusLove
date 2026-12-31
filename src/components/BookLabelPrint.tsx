@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import type { BookRow } from '@/components/BookManagementList';
 import { LIBRARY_NAME } from '@/lib/bookCopy';
 import {
+  DEFAULT_LABEL_PRESET,
   encodeBookBarcode,
   fitsLabelSheet,
   LABEL_PRESETS,
@@ -20,9 +21,8 @@ import { isValidRegNo } from '@/lib/regNo';
 
 import styles from './BookLabelPrint.module.css';
 
-type LabelKind = 'barcode' | 'category';
+type LabelKind = keyof typeof DEFAULT_LABEL_PRESET;
 type Preset = keyof typeof LABEL_PRESETS | 'custom';
-const PRESET_FOR = { barcode: '941', category: '978' } as const;
 const SETTINGS = [
   ['width', '라벨 너비'],
   ['height', '라벨 높이'],
@@ -79,12 +79,14 @@ function Sheets({
   kind,
   barcodes,
   colors,
+  selection,
 }: {
   pages: (BookRow | null)[][];
   layout: LabelLayout;
   kind: LabelKind;
   barcodes: Map<number, string>;
   colors: Record<string, string | null>;
+  selection?: { start: number; choose: (slot: number) => void };
 }) {
   const { width, height, left, top, gapX, gapY, columns } = layout;
   return pages.map((page, index) => (
@@ -101,36 +103,53 @@ function Sheets({
           gridAutoRows: `${height}mm`,
           gap: `${gapY}mm ${gapX}mm`,
         }}>
-        {page.map((book, slot) =>
-          book ? (
-            <div key={book.copyId} className={styles.label}>
-              {kind === 'barcode' ? (
-                <div className={styles.barcode}>
-                  <span>{LIBRARY_NAME}</span>
-                  <Barcode bits={barcodes.get(book.copyId)!} />
-                  <span>{book.regNo}</span>
-                </div>
-              ) : (
-                <div className={styles.category}>
-                  <CategoryBand
-                    code={book.categoryMain ?? ''}
-                    color={colors[book.categoryMain ?? '']}
-                  />
-                  <div className={styles.codes}>
-                    <span>{book.categoryCode ?? '-'}</span>
-                    <span>{book.authorCode ?? '-'}</span>
-                  </div>
-                  <span className={styles.registration}>{book.regNo}</span>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div
-              key={`empty-${slot}`}
-              className={styles.empty}
-              aria-hidden="true"
-            />
-          ),
+        {Array.from(
+          { length: selection ? columns * layout.rows : page.length },
+          (_, slot) => {
+            const book = page[slot];
+            const number = slot + 1;
+            const selectable = selection && index === 0;
+            return (
+              <div key={slot} className={book ? styles.label : styles.empty}>
+                {book && (
+                  <>
+                    {kind === 'barcode' ? (
+                      <div className={styles.barcode}>
+                        <span>{LIBRARY_NAME}</span>
+                        <Barcode bits={barcodes.get(book.copyId)!} />
+                        <span>{book.regNo}</span>
+                      </div>
+                    ) : (
+                      <div className={styles.category}>
+                        <CategoryBand
+                          code={book.categoryMain ?? ''}
+                          color={colors[book.categoryMain ?? '']}
+                        />
+                        <div className={styles.codes}>
+                          <span>{book.categoryCode ?? '-'}</span>
+                          <span>{book.authorCode ?? '-'}</span>
+                        </div>
+                        <span className={styles.registration}>
+                          {book.regNo}
+                        </span>
+                      </div>
+                    )}
+                  </>
+                )}
+                {selectable && (
+                  <button
+                    type="button"
+                    className={styles.slot}
+                    aria-label={`${number}번 칸부터 인쇄`}
+                    aria-pressed={selection.start === number}
+                    title={`${number}번 칸부터 인쇄`}
+                    onClick={() => selection.choose(number)}>
+                    {!book && number}
+                  </button>
+                )}
+              </div>
+            );
+          },
         )}
       </div>
     </section>
@@ -147,8 +166,11 @@ export default function BookLabelPrint({
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [kind, setKind] = useState<LabelKind>('barcode');
-  const [preset, setPreset] = useState<Preset>('941');
-  const [custom, setCustom] = useState<LabelLayout>(LABEL_PRESETS['941']);
+  const [preset, setPreset] = useState<Preset>(DEFAULT_LABEL_PRESET.barcode);
+  const [custom, setCustom] = useState<LabelLayout>(
+    LABEL_PRESETS[DEFAULT_LABEL_PRESET.barcode],
+  );
+  const [testSheet, setTestSheet] = useState(false);
   const [startSlot, setStartSlot] = useState(1);
   useEffect(() => {
     dialog.current?.showModal();
@@ -196,16 +218,12 @@ export default function BookLabelPrint({
       : invalidBook
         ? `${invalidBook.title}: 등록번호를 확인해주세요.`
         : null;
-  const pages = error ? [] : paginateLabels(books, capacity, startSlot);
-  const sheets = (
-    <Sheets
-      pages={pages}
-      layout={layout}
-      kind={kind}
-      barcodes={barcodes}
-      colors={colors}
-    />
-  );
+  const pages = error
+    ? []
+    : testSheet
+      ? [Array<null>(capacity).fill(null)]
+      : paginateLabels(books, capacity, startSlot);
+  const sheetProps = { pages, layout, kind, barcodes, colors };
   const inputClass =
     'min-h-10 w-full min-w-0 rounded border border-amber-900/30 bg-white px-2 text-base text-amber-950';
 
@@ -239,7 +257,7 @@ export default function BookLabelPrint({
                 onChange={(event) => {
                   const next = event.target.value as LabelKind;
                   setKind(next);
-                  setPreset(PRESET_FOR[next]);
+                  setPreset(DEFAULT_LABEL_PRESET[next]);
                   setStartSlot(1);
                 }}>
                 <option value="barcode">바코드 라벨</option>
@@ -257,8 +275,10 @@ export default function BookLabelPrint({
                   setPreset(next);
                   setStartSlot(1);
                 }}>
-                <option value="941">941 · 49 × 25.18 mm</option>
-                <option value="978">978 · 25 × 30 mm</option>
+                <option value="barcode40">바코드 40칸 · 47 × 26.85 mm</option>
+                <option value="category48">분류 48칸 · 26 × 28.7 mm</option>
+                <option value="941">941 · 44칸 · 49 × 25.18 mm</option>
+                <option value="978">978 · 56칸 · 25 × 30 mm</option>
                 <option value="custom">직접 지정</option>
               </select>
             </label>
@@ -273,6 +293,27 @@ export default function BookLabelPrint({
                 className={inputClass}
                 onChange={(event) => setStartSlot(event.target.valueAsNumber)}
               />
+            </label>
+          </div>
+          <div className="space-y-2 text-sm text-amber-950">
+            {layoutValid && (
+              <p>
+                가로 {layout.columns}칸 × 세로 {layout.rows}칸 · 왼쪽{' '}
+                {layout.left} mm · 위쪽 {layout.top} mm · 칸 간격 가로{' '}
+                {layout.gapX} mm / 세로 {Number(layout.gapY.toFixed(3))} mm
+              </p>
+            )}
+            {preset === 'category48' && (
+              <p>오른쪽 여백 17.5 mm · 아래쪽 여백 24.9 mm</p>
+            )}
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={testSheet}
+                onChange={(event) => setTestSheet(event.target.checked)}
+                className="accent-red-900"
+              />
+              일반 A4 용지에 칸 테두리만 시험 인쇄
             </label>
           </div>
           {preset === 'custom' && (
@@ -309,17 +350,33 @@ export default function BookLabelPrint({
             </p>
           )}
           {!error && (
-            <div className={styles.preview} aria-label="인쇄 미리보기">
-              {sheets}
-            </div>
+            <>
+              <p className="text-sm text-amber-950" aria-live="polite">
+                첫 장에서 인쇄를 시작할 칸을 눌러주세요.{' '}
+                <strong className="text-red-900">
+                  {startSlot}번 · {Math.ceil(startSlot / layout.columns)}행{' '}
+                  {((startSlot - 1) % layout.columns) + 1}열
+                </strong>
+              </p>
+              <div
+                className={styles.preview}
+                aria-label="인쇄 미리보기"
+                key={preset}>
+                <Sheets
+                  {...sheetProps}
+                  selection={{ start: startSlot, choose: setStartSlot }}
+                />
+              </div>
+            </>
           )}
         </div>
         <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-amber-900/15 bg-white px-4 py-3 sm:px-6">
           <div className="text-sm text-amber-950">
             <p>
-              {books.length}권 · A4 {pages.length}장
+              {testSheet ? '테두리 시험 인쇄' : `${books.length}권`} · A4{' '}
+              {pages.length}장
             </p>
-            <p>인쇄 배율 100% · 머리글 및 바닥글 끄기</p>
+            <p>A4 세로 · 배율 100% · 여백 없음 · 머리글 및 바닥글 끄기</p>
           </div>
           <button
             type="button"
@@ -327,14 +384,17 @@ export default function BookLabelPrint({
             onClick={() => window.print()}
             className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded bg-red-900 px-5 py-2.5 text-white hover:bg-red-800 disabled:opacity-50">
             <Printer aria-hidden="true" className="h-4 w-4" />
-            인쇄
+            {testSheet ? '시험 인쇄' : '인쇄'}
           </button>
         </div>
       </dialog>
       {createPortal(
-        <div className={styles.printRoot} aria-hidden="true">
+        <div
+          className={styles.printRoot}
+          data-test-sheet={testSheet}
+          aria-hidden="true">
           <style>{'@page { size: A4 portrait; margin: 0; }'}</style>
-          {sheets}
+          <Sheets {...sheetProps} />
         </div>,
         document.body,
       )}

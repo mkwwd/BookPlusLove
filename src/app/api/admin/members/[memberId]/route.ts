@@ -249,7 +249,7 @@ export async function DELETE(
   if (deleteError) {
     const message =
       deleteError.code === '23503'
-        ? '대출·기증 기록 등 연결된 데이터가 있는 회원은 삭제할 수 없습니다.'
+        ? '대출 기록 등 연결된 데이터가 있는 회원은 삭제할 수 없습니다.'
         : '회원과 로그인 계정을 함께 삭제하지 못했습니다. 계정 연결과 DB 설정을 확인해주세요.';
     return Response.json(
       { error: message },
