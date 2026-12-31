@@ -16,9 +16,11 @@ export default function BookShelf({
   books,
   recommended,
   favorites,
+  canEdit,
 }: {
   books: Book[];
   recommended: boolean;
+  canEdit?: boolean;
   favorites?: number[] | null;
 }) {
   const track = useRef<HTMLDivElement>(null);
@@ -101,6 +103,7 @@ export default function BookShelf({
         kind={kind}
         label={label}
         favorites={favorites}
+        canEdit={canEdit}
       />
     </div>
   );

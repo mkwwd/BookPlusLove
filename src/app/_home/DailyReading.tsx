@@ -1,4 +1,4 @@
-import styles from './preview.module.css';
+import styles from './home.module.css';
 import { fixedSentence } from './sentences';
 
 export default function DailyReading() {

@@ -1,201 +1,147 @@
-import { createHash } from 'node:crypto';
+import { cache, Suspense } from 'react';
 
-import { Suspense } from 'react';
-
-import { getImageProps } from 'next/image';
+import { ArrowRight, Pin } from 'lucide-react';
+import Link from 'next/link';
 import { connection } from 'next/server';
 
-import {
-  BookCard,
-  BookCardPlaceholder,
-  type BookCardData,
-} from '@/components/BookCard';
+import { favoriteBookIds } from '@/components/BookFavorite';
 import { HomeBookDialog } from '@/components/CatalogDialog';
-import HeroSectionContent from '@/components/HeroSectionContent';
-import { loanDay } from '@/lib/mypage';
+import { detailFields, toBookDetail } from '@/lib/bookDetail';
+import { formatNoticeDate } from '@/lib/notices';
+import { pageAccess } from '@/utils/supabase/admin';
 import { supabaseServer } from '@/utils/supabase/server';
 
-const SECTION_SIZE = 6;
-const HOME_FIELDS =
-  'id, title, author, coverUrl:cover_url, book_copies!inner()';
+import BookShelf from './_home/BookShelf';
+import DailyReading from './_home/DailyReading';
+import styles from './_home/home.module.css';
+import LibraryHero from './_home/LibraryHero';
+import { seoulDay } from './_home/sentences';
 
-async function dailyBooks(day: string): Promise<BookCardData[]> {
-  // Use the catalog at midnight so new registrations don't reshuffle today's picks.
-  const { data: last, error } = await supabaseServer
-    .from('books')
-    .select('id')
-    .lt('created_at', day + 'T00:00:00+09:00')
-    .order('id', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) console.error('Daily book range failed', error.code);
+const fields = `${detailFields},book_copies!inner(id,status,reg_no)` as const;
+const getAccess = cache(pageAccess);
 
-  const picks: BookCardData[] = [];
-  if (last) {
-    // Sample more IDs than needed to allow for deleted books and missing copies.
-    const ids = new Set(
-      Array.from({ length: SECTION_SIZE * 5 }, (_, index) => {
-        const hash = createHash('sha256')
-          .update(day + ':' + index)
-          .digest();
-        return hash.readUInt32BE(0) % (Number(last.id) + 1);
-      }),
-    );
-    const { data, error } = await supabaseServer
-      .from('books')
-      .select(HOME_FIELDS)
-      .in('id', [...ids]);
-    if (error) console.error('Daily book lookup failed', error.code);
-    const byId = new Map(data?.map((book) => [book.id, book]));
-    for (const id of ids) {
-      const book = byId.get(id);
-      if (book) picks.push(book);
-      if (picks.length === SECTION_SIZE) return picks;
-    }
-  }
-
-  // Fill any gaps even for small or sparsely numbered catalogs.
-  const { data, error: fillError } = await supabaseServer
-    .from('books')
-    .select(HOME_FIELDS)
-    .order('id')
-    .limit(SECTION_SIZE * 5);
-  if (fillError) console.error('Daily book fill failed', fillError.code);
-  const extras = (data ?? [])
-    .filter((book) => !picks.some((pick) => pick.id === book.id))
-    .map((book) => ({
-      book,
-      rank: createHash('sha256')
-        .update(day + ':fill:' + book.id)
-        .digest()
-        .readUInt32BE(0),
-    }))
-    .sort((a, b) => a.rank - b.rank)
-    .map(({ book }) => book);
-  return [...picks, ...extras].slice(0, SECTION_SIZE);
-}
-
-async function getHomeBooks(
-  section: 'recommended' | 'new',
-): Promise<BookCardData[]> {
-  // Only require a matching copy; cards don't need a list of copy IDs.
-  const query = supabaseServer.from('books').select(HOME_FIELDS);
-  if (section === 'recommended') query.eq('is_recommended', true);
-
-  const { data, error } = await query
+async function Books({ recommendationDay }: { recommendationDay?: number }) {
+  const recommended = recommendationDay !== undefined;
+  const query = supabaseServer.from('books').select(fields);
+  if (recommended) query.eq('is_recommended', true);
+  let { data, error } = await query
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
-    .limit(SECTION_SIZE);
+    .limit(6);
 
-  if (error) console.error('Home book query failed', section, error.code);
-  if (section === 'recommended' && !error && !data?.length) {
-    return dailyBooks(loanDay(new Date().toISOString()));
+  // Rotate a daily selection of illustrated titles when there are no staff picks.
+  if (recommended && !error && !data?.length) {
+    const pool = await supabaseServer
+      .from('books')
+      .select('id,book_copies!inner()')
+      .not('cover_url', 'is', null)
+      .order('id')
+      .limit(120);
+    const ids = pool.data ?? [];
+    const pick = supabaseServer.from('books').select(fields).order('id');
+    if (ids.length) {
+      // Space picks across the pool so consecutive volumes don't fill the row.
+      const count = Math.min(6, ids.length);
+      const picks = Array.from(
+        { length: count },
+        (_, i) =>
+          ids[
+            (recommendationDay + Math.floor((i * ids.length) / count)) %
+              ids.length
+          ].id,
+      );
+      pick.in('id', picks);
+    }
+    ({ data, error } = await pick.limit(6));
   }
-  return data ?? [];
-}
 
-function HeroBackground() {
-  const common = {
-    alt: '',
-    fill: true,
-    sizes: '100vw',
-    loading: 'eager' as const,
-  };
-  const { props: mobile } = getImageProps({
-    ...common,
-    src: '/image/book6.png',
-  });
-  const { props: desktop } = getImageProps({
-    ...common,
-    src: '/image/book5.png',
-  });
+  if (error)
+    return <p>도서를 불러오지 못했습니다. 잠시 후 새로고침해 주세요.</p>;
+  if (!data?.length) return <p>아직 등록된 도서가 없습니다.</p>;
+  const access = await getAccess();
+  const favorites = await favoriteBookIds(
+    data.map((book) => book.id),
+    access?.agreed ? access.memberId : undefined,
+  );
   return (
-    <picture className="fixed inset-0 -z-10 bg-stone-800">
-      <source
-        media="(min-width: 48rem)"
-        sizes={desktop.sizes}
-        srcSet={desktop.srcSet}
-      />
-      <img
-        {...mobile}
-        alt=""
-        fetchPriority="high"
-        className="object-cover object-center"
-      />
-    </picture>
+    <BookShelf
+      books={data.map(toBookDetail)}
+      recommended={recommended}
+      favorites={favorites}
+      canEdit={access?.agreed && access.isAdmin}
+    />
   );
 }
 
-async function HomeShelf({ section }: { section: 'recommended' | 'new' }) {
+async function Notices() {
   await connection();
-  const books = await getHomeBooks(section);
-  return <BookSection section={section} books={books} />;
-}
-
-function BookSection({
-  section,
-  books,
-}: {
-  section: 'recommended' | 'new';
-  books?: BookCardData[];
-}) {
-  const title = section === 'recommended' ? '추천 도서' : '신규 도서';
-  const placeholderCount = Math.max(0, SECTION_SIZE - (books?.length ?? 0));
-
+  const { data, error } = await supabaseServer
+    .from('notices')
+    .select('id, title, is_pinned, published_at')
+    .eq('is_published', true)
+    .order('is_pinned', { ascending: false })
+    .order('published_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(4);
+  if (error)
+    return <p>공지사항을 불러오지 못했습니다. 전체보기에서 확인해 주세요.</p>;
+  if (!data.length) return <p>아직 등록된 공지사항이 없습니다.</p>;
   return (
-    <div className="rounded-lg border border-amber-900/10 bg-[#fffdfa]/70 p-6 shadow-xl backdrop-blur-md transition-all">
-      <h2 className="mt-5 mb-10 text-center font-serif text-4xl font-bold text-amber-950">
-        {title}
-      </h2>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3">
-        {books?.map((book) => (
-          <BookCard key={book.id} book={book} section={section} />
-        ))}
-        {Array.from({ length: placeholderCount }).map((_, i) =>
-          books ? (
-            <BookCardPlaceholder key={i} />
-          ) : (
-            <div
-              key={i}
-              aria-hidden="true"
-              className="mx-auto w-full max-w-40 motion-safe:animate-pulse">
-              <div className="aspect-[5/6] rounded bg-amber-950/10" />
-              <div className="mt-4 h-5 rounded bg-amber-950/10" />
-              <div className="mx-auto mt-3 mb-6 h-5 w-2/3 rounded bg-amber-950/10" />
-            </div>
-          ),
-        )}
-      </div>
-    </div>
+    <ul className={styles.notices}>
+      {data.map(({ id, title, is_pinned, published_at }) => (
+        <li key={id}>
+          <Link href={`/notices/${id}`}>
+            {is_pinned && <Pin size={18} aria-label="고정 공지" />}
+            <span>{title}</span>
+            <time dateTime={published_at ?? undefined}>
+              {formatNoticeDate(published_at)}
+            </time>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-export default function Home() {
+async function requestDay() {
+  await connection();
+  return seoulDay(Date.now());
+}
+
+export default async function Home() {
+  const day = await requestDay();
   return (
-    <div className="min-h-screen">
-      <HeroBackground />
+    <main className={styles.home}>
+      <LibraryHero />
       <Suspense fallback={null}>
         <HomeBookDialog />
       </Suspense>
-      <section className="flex min-h-[560px] items-center justify-center">
-        <HeroSectionContent
-          firstPart="깊이 있는 독서 "
-          secondPart="믿음의 시작이 되는 공간"
-          subText="◈ 찾고 싶은 도서를 빠르게 검색해보세요 ◈"
-          placeholder="책 제목이나 저자를 입력해주세요"
-        />
-      </section>
-
-      <section className="mx-auto max-w-screen-2xl px-4 py-15 pb-12 sm:px-8 lg:px-12">
-        <div className="grid gap-8 md:grid-cols-2">
-          <Suspense fallback={<BookSection section="recommended" />}>
-            <HomeShelf section="recommended" />
-          </Suspense>
-          <Suspense fallback={<BookSection section="new" />}>
-            <HomeShelf section="new" />
-          </Suspense>
+      <div className={styles.collection}>
+        <div className={styles.shelves}>
+          <section id="recommended">
+            <Suspense fallback={<p>추천 도서를 불러오는 중입니다.</p>}>
+              <Books recommendationDay={day} />
+            </Suspense>
+          </section>
+          <section id="new-books">
+            <Suspense fallback={<p>신규 도서를 불러오는 중입니다.</p>}>
+              <Books />
+            </Suspense>
+          </section>
+          <DailyReading />
         </div>
-      </section>
-    </div>
+        <section id="notices" className={styles.noticePage}>
+          <div className={styles.noticeHeading}>
+            <h2>공지사항</h2>
+            <Link href="/notices">
+              전체보기 <ArrowRight size={17} />
+            </Link>
+          </div>
+          <Suspense fallback={<p>공지사항을 불러오는 중입니다.</p>}>
+            <Notices />
+          </Suspense>
+        </section>
+      </div>
+    </main>
   );
 }
