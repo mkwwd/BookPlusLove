@@ -1,14 +1,23 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Barcode, ScanLine, Search, SquarePen } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 
+import BorrowerDialog from '@/components/BorrowerDialog';
 import MemberRegisterForm from '@/components/MemberRegisterForm';
 import Modal from '@/components/Modal';
 import { useHorizontalWheel } from '@/hooks/useHorizontalWheel';
+import {
+  fetchLoanPage,
+  loanStatus,
+  STATUS_STYLE,
+  todayString,
+  type LoanInfo,
+  type LoanRow,
+} from '@/lib/adminLoans';
 import { categoryGroupLabel } from '@/lib/bookCategory';
 import { BOOK_COPY_STATUS_STYLE } from '@/lib/bookCopy';
 import {
@@ -28,12 +37,6 @@ import ManualBookEntryForm, {
   type ScannedBook,
 } from '../books/new/ManualBookEntryForm';
 
-const STATUS_STYLE: Record<string, string> = {
-  대여중: BOOK_COPY_STATUS_STYLE.대여중,
-  연체중: 'bg-red-100 text-red-800',
-  반납완료: 'bg-blue-100 text-blue-800',
-};
-
 interface CopyInfo {
   id: number;
   regNo: string;
@@ -46,12 +49,6 @@ interface BookInfo {
   title: string;
   author: string | null;
   cover_url: string | null;
-}
-
-interface LoanInfo {
-  id: number;
-  loanedAt: string;
-  dueAt: string;
 }
 
 interface BorrowerInfo {
@@ -74,31 +71,18 @@ type ScanResult =
     }
   | { status: 'unavailable'; copy: CopyInfo; book: BookInfo };
 
-interface LoanRow {
-  id: number;
-  title: string;
-  regNo: string;
-  borrowerId: number | null;
-  borrowerName: string;
-  loanedAt: string;
-  dueAt: string;
-  returnedAt: string | null;
-}
-
 function addDays(date: Date, days: number) {
   const next = new Date(date);
   next.setDate(next.getDate() + days);
   return next.toISOString().slice(0, 10);
 }
 
-function todayString() {
-  return loanDay(new Date().toISOString());
-}
-
 function BorrowerPicker({
   selected,
   onSelect,
+  initialFocus = false,
 }: {
+  initialFocus?: boolean;
   selected: SelectedBorrower | null;
   onSelect: (borrower: SelectedBorrower | null) => void;
 }) {
@@ -142,6 +126,8 @@ function BorrowerPicker({
       </label>
       <input
         type="text"
+        data-initial-focus={initialFocus || undefined}
+        aria-label="대출자"
         value={name}
         onChange={(e) => {
           setName(e.target.value);
@@ -158,7 +144,7 @@ function BorrowerPicker({
       ) : (
         isDropdownOpen &&
         suggestions.length > 0 && (
-          <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded border border-amber-900/20 bg-white shadow-md">
+          <ul className="absolute z-10 mt-1 max-h-44 w-full overflow-y-auto rounded border border-amber-900/20 bg-white shadow-md">
             {suggestions.map((borrower) => (
               <li key={borrower.id}>
                 <button
@@ -193,9 +179,13 @@ function BorrowerPicker({
       )}
 
       {isMemberModalOpen && (
-        <Modal title="회원 등록" onClose={() => setIsMemberModalOpen(false)}>
+        <Modal
+          nativeDialog={initialFocus}
+          title="회원 등록"
+          onClose={() => setIsMemberModalOpen(false)}>
           <MemberRegisterForm
             byAdmin
+            disableAutofill
             submitLabel="등록하고 대출자로 선택"
             onSuccess={(member) => {
               handleSelect(member);
@@ -205,6 +195,27 @@ function BorrowerPicker({
         </Modal>
       )}
     </div>
+  );
+}
+
+function LoanMemo({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="block text-base font-medium text-amber-950">
+      메모
+      <textarea
+        rows={2}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="관리자만 볼 수 있는 메모를 입력해주세요 (선택)"
+        className="mt-1.5 block w-full resize-y rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base font-normal placeholder:text-amber-900/50 focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
+      />
+    </label>
   );
 }
 
@@ -218,6 +229,7 @@ function LoanManageModal({
   onChanged: () => void;
 }) {
   const [dueAt, setDueAt] = useState(loan.dueAt);
+  const [memo, setMemo] = useState(loan.memo ?? '');
   const bumpDueAt = (days: number) => {
     const base =
       dueAt && !Number.isNaN(new Date(dueAt).getTime())
@@ -241,7 +253,7 @@ function LoanManageModal({
       const res = await fetch(`/api/admin/loans/${loan.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dueAt, userId: selectedBorrower?.id }),
+        body: JSON.stringify({ dueAt, userId: selectedBorrower?.id, memo }),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? '수정에 실패했습니다.');
@@ -302,6 +314,11 @@ function LoanManageModal({
           대출중 상태로 되돌려주세요.
         </p>
 
+        {loan.memo && (
+          <p className="wrap-anywhere whitespace-pre-wrap text-amber-950">
+            메모 · {loan.memo}
+          </p>
+        )}
         {unreturnError && (
           <p className="text-sm text-red-600">{unreturnError.message}</p>
         )}
@@ -353,6 +370,7 @@ function LoanManageModal({
         onSelect={setSelectedBorrower}
       />
 
+      <LoanMemo value={memo} onChange={setMemo} />
       {saveError && <p className="text-sm text-red-600">{saveError.message}</p>}
       <button
         type="button"
@@ -396,9 +414,11 @@ function LoansContent() {
     window.history.replaceState(null, '', url);
   }
   const [regNoInput, setRegNoInput] = useState('');
+  const scanInput = useRef<HTMLInputElement>(null);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);
   const [dueAt, setDueAt] = useState('');
+  const [memo, setMemo] = useState('');
   const [selectedBorrower, setSelectedBorrower] =
     useState<SelectedBorrower | null>(null);
   const [searchText, setSearchText] = useState('');
@@ -425,6 +445,8 @@ function LoansContent() {
     return () => clearTimeout(timer);
   }, [searchText, search]);
   const [managingLoan, setManagingLoan] = useState<LoanRow | null>(null);
+  const [viewingBorrower, setViewingBorrower] =
+    useState<SelectedBorrower | null>(null);
 
   const { data: categories = [] } = useQuery({
     queryKey: ['book-categories'],
@@ -458,6 +480,7 @@ function LoansContent() {
     },
     onSuccess: (result) => {
       setSelectedBorrower(null);
+      setMemo('');
       if (result.status === 'available') {
         setDueAt(addDays(new Date(), 14));
       }
@@ -473,7 +496,7 @@ function LoansContent() {
       rawRegNo === undefined && /^\d{1,6}$/.test(input)
         ? `MB${input.padStart(6, '0')}`
         : input;
-    if (!regNo) return;
+    if (!regNo || isScanning) return;
     if (!isValidRegNo(regNo)) {
       setRegNoInput(regNo);
       return;
@@ -499,15 +522,7 @@ function LoansContent() {
         q: search,
         status: statusFilter,
       });
-      const res = await fetch('/api/admin/loans?' + params, { signal });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? '목록 조회에 실패했습니다.');
-      return body as {
-        loans: LoanRow[];
-        statusCounts: Record<LoanStatus, number>;
-        page: number;
-        pages: number;
-      };
+      return fetchLoanPage(params, signal);
     },
   });
 
@@ -556,6 +571,7 @@ function LoansContent() {
     mutate: checkout,
     isPending: isCheckingOut,
     error: checkoutError,
+    reset: resetCheckout,
   } = useMutation({
     mutationFn: async () => {
       if (scanResult?.status !== 'available' || !selectedBorrower) return;
@@ -566,22 +582,20 @@ function LoansContent() {
           bookCopyId: scanResult.copy.id,
           userId: selectedBorrower.id,
           dueAt,
+          memo,
         }),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? '대출 처리에 실패했습니다.');
     },
-    onSuccess: () => {
-      resetScan();
-      setRegNoInput('');
-      void refetchLoans();
-    },
+    onSuccess: finishTransaction,
   });
 
   const {
     mutate: processReturn,
     isPending: isReturning,
     error: returnError,
+    reset: resetReturn,
   } = useMutation({
     mutationFn: async (loanId: number) => {
       const res = await fetch('/api/admin/loans/return', {
@@ -592,21 +606,33 @@ function LoansContent() {
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? '반납 처리에 실패했습니다.');
     },
-    onSuccess: () => {
-      resetScan();
-      setRegNoInput('');
-      void refetchLoans();
-    },
+    onSuccess: finishTransaction,
   });
+
+  function closeScan() {
+    resetScan();
+    resetCheckout();
+    resetReturn();
+    setRegNoInput('');
+    requestAnimationFrame(() => scanInput.current?.focus());
+  }
+
+  function finishTransaction() {
+    closeScan();
+    void refetchLoans();
+  }
+
+  const transaction =
+    scanResult?.status === 'available' || scanResult?.status === 'on_loan'
+      ? scanResult
+      : null;
+  const processing = isCheckingOut || isReturning;
+  const transactionError =
+    transaction?.status === 'available' ? checkoutError : returnError;
 
   const today = todayString();
   const visibleLoans = (loansData?.loans ?? []).map((loan) => {
-    const status = loan.returnedAt
-      ? '반납완료'
-      : loan.dueAt && loan.dueAt < today
-        ? '연체중'
-        : '대여중';
-    return { ...loan, computedStatus: status };
+    return { ...loan, computedStatus: loanStatus(loan, today) };
   });
   const monthStart = today.slice(0, 8) + '01';
   const nextMonth = shiftDay(monthStart, 31).slice(0, 8) + '01';
@@ -634,6 +660,7 @@ function LoansContent() {
         </label>
         <div className="flex gap-2">
           <input
+            ref={scanInput}
             type="text"
             value={regNoInput}
             onChange={(e) => {
@@ -713,69 +740,100 @@ function LoansContent() {
             없어요.
           </div>
         )}
+      </div>
 
-        {scanResult?.status === 'on_loan' && (
-          <div className="mt-4 rounded-lg border border-amber-900/20 bg-white px-5 py-4">
-            <p className="text-base text-amber-950">
-              <strong>{scanResult.book.title}</strong> ({scanResult.copy.regNo}
-              )은(는) <strong>{scanResult.borrower.name}</strong>님이 대출
-              중입니다.
-            </p>
-            <p className="mt-1 text-sm text-amber-800">
-              대출일 {loanDay(scanResult.loan.loanedAt)} · 반납예정일{' '}
-              {scanResult.loan.dueAt}
-            </p>
-            {returnError && (
-              <p className="mt-1.5 text-sm text-red-600">
-                {returnError.message}
+      {transaction && (
+        <Modal
+          nativeDialog
+          title={transaction.status === 'available' ? '도서 대출' : '도서 반납'}
+          onClose={closeScan}
+          busy={processing}
+          footer={
+            <>
+              <button
+                type="button"
+                disabled={processing}
+                onClick={closeScan}
+                className="hover:bg-petal-50 rounded border border-amber-900/25 px-5 py-2.5 text-amber-950 disabled:opacity-50">
+                취소
+              </button>
+              <button
+                type="button"
+                disabled={
+                  processing ||
+                  (transaction.status === 'available' &&
+                    (!selectedBorrower || !dueAt))
+                }
+                onClick={() =>
+                  transaction.status === 'available'
+                    ? checkout()
+                    : processReturn(transaction.loan.id)
+                }
+                className="rounded bg-red-900 px-5 py-2.5 font-medium text-white transition hover:bg-red-800 disabled:opacity-50">
+                {transaction.status === 'available' ? '대출' : '반납'} 처리
+                {processing && ' 중...'}
+              </button>
+            </>
+          }>
+          <div className="space-y-5">
+            <div className="border-b border-amber-900/10 pb-4">
+              <p className="text-xl font-semibold wrap-anywhere text-amber-950">
+                {transaction.book.title}
+              </p>
+              <div className="mt-2 flex items-center gap-3 text-sm text-amber-800">
+                {transaction.copy.regNo}
+                <span
+                  className={`rounded px-2 py-1 font-medium ${BOOK_COPY_STATUS_STYLE[transaction.copy.status]}`}>
+                  {transaction.copy.status}
+                </span>
+              </div>
+            </div>
+            {transaction.status === 'available' ? (
+              <>
+                <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+                  <BorrowerPicker
+                    initialFocus
+                    selected={selectedBorrower}
+                    onSelect={setSelectedBorrower}
+                  />
+                  <label>
+                    <span className="mb-1.5 block text-base font-medium text-amber-950">
+                      반납예정일
+                    </span>
+                    <input
+                      type="date"
+                      value={dueAt}
+                      onChange={(e) => setDueAt(e.target.value)}
+                      className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base focus:ring-2 focus:ring-amber-900/30 focus:outline-none sm:w-auto"
+                    />
+                  </label>
+                </div>
+                <LoanMemo value={memo} onChange={setMemo} />
+              </>
+            ) : (
+              <div className="space-y-3 text-amber-950">
+                <p>
+                  대출자 <strong>{transaction.borrower.name}</strong>
+                </p>
+                <p>
+                  대출일 {loanDay(transaction.loan.loanedAt)} · 반납예정일{' '}
+                  {transaction.loan.dueAt}
+                </p>
+                {transaction.loan.memo && (
+                  <p className="rounded bg-amber-50 p-3 wrap-anywhere whitespace-pre-wrap">
+                    메모 · {transaction.loan.memo}
+                  </p>
+                )}
+              </div>
+            )}
+            {transactionError && (
+              <p role="alert" className="text-sm text-red-600">
+                {transactionError.message}
               </p>
             )}
-            <button
-              type="button"
-              disabled={isReturning}
-              onClick={() => processReturn(scanResult.loan.id)}
-              className="mt-3 rounded bg-red-900 px-5 py-2.5 text-base font-medium text-white transition hover:bg-red-800 disabled:opacity-50">
-              {isReturning ? '반납 처리 중...' : '반납 처리'}
-            </button>
           </div>
-        )}
-
-        {scanResult?.status === 'available' && (
-          <div
-            key={scanResult.copy.id}
-            className="mt-4 space-y-3 rounded-lg border border-amber-900/20 bg-white px-5 py-4">
-            <p className="text-base text-amber-950">
-              <strong>{scanResult.book.title}</strong> ({scanResult.copy.regNo}
-              )은(는) 대출 가능합니다.
-            </p>
-            <BorrowerPicker
-              selected={selectedBorrower}
-              onSelect={setSelectedBorrower}
-            />
-            <div>
-              <label className="mb-1.5 block text-base font-medium text-amber-950">
-                반납예정일
-              </label>
-              <input
-                type="date"
-                value={dueAt}
-                onChange={(e) => setDueAt(e.target.value)}
-                className="w-full rounded border border-amber-900/20 bg-white/50 px-4 py-2.5 text-base focus:ring-2 focus:ring-amber-900/30 focus:outline-none sm:w-auto"
-              />
-            </div>
-            {checkoutError && (
-              <p className="text-sm text-red-600">{checkoutError.message}</p>
-            )}
-            <button
-              type="button"
-              disabled={!selectedBorrower || !dueAt || isCheckingOut}
-              onClick={() => checkout()}
-              className="rounded bg-red-900 px-5 py-2.5 text-base font-medium text-white transition hover:bg-red-800 disabled:opacity-50">
-              {isCheckingOut ? '대출 처리 중...' : '대출 처리'}
-            </button>
-          </div>
-        )}
-      </div>
+        </Modal>
+      )}
 
       <div id="loan-list" className="scroll-mt-40 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -870,6 +928,7 @@ function LoansContent() {
         <table className="w-full min-w-max text-left text-base whitespace-nowrap">
           <thead className="border-b border-amber-900/20 text-amber-800">
             <tr>
+              <th className="px-5 py-3 font-medium">등록번호</th>
               <th className="px-5 py-3 font-medium">도서명</th>
               <th className="px-5 py-3 font-medium">대출자</th>
               <th className="px-5 py-3 font-medium">대출일</th>
@@ -882,7 +941,7 @@ function LoansContent() {
           <tbody className="divide-y divide-amber-900/10">
             {invalidRange ? null : listError ? (
               <tr>
-                <td colSpan={7} className="px-5 py-8 text-center text-red-800">
+                <td colSpan={8} className="px-5 py-8 text-center text-red-800">
                   {listError.message}{' '}
                   <button
                     type="button"
@@ -895,7 +954,7 @@ function LoansContent() {
             ) : isLoansLoading ? (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={8}
                   className="px-5 py-8 text-center text-amber-900/50">
                   불러오는 중...
                 </td>
@@ -903,7 +962,7 @@ function LoansContent() {
             ) : visibleLoans.length === 0 ? (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={8}
                   className="px-5 py-8 text-center text-amber-900/50">
                   대출 기록이 없습니다.
                 </td>
@@ -911,9 +970,26 @@ function LoansContent() {
             ) : (
               visibleLoans.map((loan) => (
                 <tr key={loan.id}>
+                  <td className="px-5 py-3 text-amber-950">{loan.regNo}</td>
                   <td className="px-5 py-3 text-amber-950">{loan.title}</td>
                   <td className="px-5 py-3 text-amber-950">
-                    {loan.borrowerName}
+                    {loan.borrowerId == null ? (
+                      loan.borrowerName
+                    ) : (
+                      <button
+                        type="button"
+                        className="font-medium text-red-900 underline decoration-red-900/35 underline-offset-4 hover:decoration-red-900"
+                        title="대출 내역 및 회원정보 수정"
+                        onClick={() => {
+                          if (loan.borrowerId != null)
+                            setViewingBorrower({
+                              id: loan.borrowerId,
+                              name: loan.borrowerName,
+                            });
+                        }}>
+                        {loan.borrowerName}
+                      </button>
+                    )}
                   </td>
                   <td className="px-5 py-3 text-amber-800">
                     {loanDay(loan.loanedAt)}
@@ -987,6 +1063,12 @@ function LoansContent() {
         </Modal>
       )}
 
+      {viewingBorrower && (
+        <BorrowerDialog
+          borrower={viewingBorrower}
+          onClose={() => setViewingBorrower(null)}
+        />
+      )}
       {managingLoan && (
         <Modal title="대출 관리" onClose={() => setManagingLoan(null)}>
           <LoanManageModal

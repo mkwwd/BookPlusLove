@@ -9,6 +9,8 @@ import ts from 'typescript';
 const routes = [
   ['books', 'POST', '관리자만 도서를 등록할 수 있습니다.'],
   ['books/cover', 'POST', '관리자만 업로드할 수 있습니다.'],
+  ['loans', 'GET', '관리자만 이용할 수 있습니다.'],
+  ['loans', 'POST', '관리자만 이용할 수 있습니다.'],
   ['loans/scan', 'GET', '관리자만 조회할 수 있습니다.'],
   ['loans/return', 'POST', '관리자만 반납 처리할 수 있습니다.'],
   ['loans/[loanId]', 'PATCH', '관리자만 수정할 수 있습니다.'],
@@ -25,7 +27,7 @@ for (const [route, method, forbidden] of routes) {
       let lookups = 0;
       const query = {
         select(column) {
-          if (column !== 'role') throw nextStep;
+          if (column !== 'id, role, member_consents(consent_type)') throw nextStep;
           return query;
         },
         ilike(column, value) {
@@ -33,12 +35,19 @@ for (const [route, method, forbidden] of routes) {
           assert.equal(value, user.email);
           return query;
         },
-        async maybeSingle() {
+        eq(column) {
+          assert.equal(column, 'member_consents.version');
+          return query;
+        },
+        async single() {
           lookups++;
-          return { data: { role } };
+          return { data: { id: 1, role, member_consents: [
+            { consent_type: 'terms' }, { consent_type: 'privacy' },
+          ] } };
         },
       };
       function load(file) {
+        if (file.endsWith('/supabase/session.ts')) return {};
         if (file.endsWith('/supabase/route.ts')) {
           return { createRouteClient: async () => ({
             auth: { getUser: async () => ({ data: { user } }) },

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 
+import { createClient } from '@supabase/supabase-js';
 import ts from 'typescript';
 
 function loadComponent(
@@ -608,11 +609,20 @@ test('member editing opts out of email autofill and treats a reset password as n
   const { default: EmailFields } = loadComponent(
     'src/components/EmailFields.tsx',
   );
+  const { default: MemberProfileForm } = loadComponent(
+    'src/components/MemberProfileForm.tsx',
+    {
+      overrides: {
+        react: { useState: (initial) => [initial, () => {}] },
+        '@/components/EmailFields': { default: EmailFields },
+      },
+    },
+  );
   const { MemberDetailModal } = loadComponent(`${adminRoot}/members/page.tsx`, {
     extra: 'export { MemberDetailModal };',
     overrides: {
       react: { useState: (initial) => [initial, () => {}] },
-      '@/components/EmailFields': { default: EmailFields },
+      '@/components/MemberProfileForm': { default: MemberProfileForm },
     },
   });
   const fields = nodes(
@@ -631,7 +641,10 @@ test('member editing opts out of email autofill and treats a reset password as n
       onChanged() {},
     }),
   );
-  const email = fields.find((field) => field.type === EmailFields);
+  const form = fields.find((field) => field.type === MemberProfileForm);
+  const email = nodes(MemberProfileForm(form.props)).find(
+    (field) => field.type === EmailFields,
+  );
   assert.deepEqual(
     nodes(EmailFields(email.props))
       .filter((field) => field.type === 'input')
@@ -648,12 +661,25 @@ test('member editing opts out of email autofill and treats a reset password as n
 });
 
 test('administrator member registration disables autofill without changing signup', () => {
+  const states = [];
+  let cursor = 0;
   const EmailFields = 'EmailFields';
   const { default: Register } = loadComponent(
     'src/components/MemberRegisterForm.tsx',
     {
       overrides: {
-        react: { useState: (initial) => [initial, () => {}] },
+        react: {
+          useState(initial) {
+            const index = cursor++;
+            if (!(index in states)) states[index] = initial;
+            return [
+              states[index],
+              (value) => {
+                states[index] = value;
+              },
+            ];
+          },
+        },
         '@/components/EmailFields': { default: EmailFields },
       },
     },
@@ -666,7 +692,15 @@ test('administrator member registration disables autofill without changing signu
   const add = nodes(page).find((node) => node.type === Register);
   assert.equal(add.props.disableAutofill, true);
   for (const disableAutofill of [true, false]) {
-    const tree = nodes(Register({ disableAutofill, onSuccess() {} }));
+    states.length = 0;
+    cursor = 0;
+    const props = { disableAutofill, onSuccess() {} };
+    Register(props).props.onContinue({
+      termsConsent: true,
+      privacyConsent: true,
+    });
+    cursor = 0;
+    const tree = nodes(Register(props));
     const email = tree.find((node) => node.type === EmailFields);
     const passwords = tree.filter((node) => node.props?.type === 'password');
     assert.equal(email.props.autoComplete, disableAutofill ? 'off' : undefined);
@@ -681,6 +715,219 @@ test('administrator member registration disables autofill without changing signu
         disableAutofill ? 'none' : undefined,
       );
     }
+  }
+});
+
+test('member names are plain text and details select the correct namesake', () => {
+  const { MembersTable } = loadComponent(`${adminRoot}/members/page.tsx`, {
+    extra: 'export { MembersTable };',
+  });
+  const members = [17, 19].map((id) => ({
+    id,
+    name: '회원',
+    email: 'test@example.org',
+    role: 'USER',
+    joinedAt: '2026-01-01',
+  }));
+  const selected = [];
+  const tree = nodes(
+    MembersTable({
+      members,
+      isLoading: false,
+      onSelect: (member) => selected.push(member.id),
+    }),
+  );
+  const buttons = tree.filter((node) => node.type === 'button');
+  assert.equal(
+    tree.filter((node) => node.type === 'td' && node.props.children === '회원')
+      .length,
+    2,
+  );
+  assert.ok(buttons.every((node) => node.props.children === '상세보기'));
+  buttons[1].props.onClick();
+  assert.deepEqual(selected, [19]);
+});
+
+test('member sorting persists across searches and role tabs', () => {
+  const members = ['나연', '다연', '가을', '하늘', '가람'].map((name, id) => ({
+    name,
+    id,
+    userId: String(id),
+    email: '',
+    role: id < 3 ? 'USER' : 'ADMIN',
+    joinedAt: '2026-01-0' + (id + 1),
+  }));
+  const state = [];
+  let cursor = 0;
+  const { default: Page, MembersTable } = loadComponent(
+    `${adminRoot}/members/page.tsx`,
+    {
+      extra: 'export { MembersTable };',
+      overrides: {
+        react: {
+          useState(initial) {
+            const i = cursor++;
+            if (!(i in state)) state[i] = initial;
+            return [
+              state[i],
+              (value) => {
+                state[i] = value;
+              },
+            ];
+          },
+        },
+        '@tanstack/react-query': {
+          useQueryClient: () => ({}),
+          useQuery: () => ({ data: members }),
+        },
+      },
+    },
+  );
+  const render = () => {
+    cursor = 0;
+    return nodes(Page());
+  };
+  const names = () =>
+    render()
+      .find((node) => node.type === MembersTable)
+      .props.members.map((member) => member.name);
+  const change = (type, value) =>
+    render()
+      .find((node) => node.type === type)
+      .props.onChange({ target: { value } });
+  assert.deepEqual(names(), ['가을', '다연', '나연']);
+  change('select', 'oldest');
+  assert.deepEqual(names(), ['나연', '다연', '가을']);
+  change('select', 'name');
+  assert.deepEqual(names(), ['가을', '나연', '다연']);
+  change('input', '연');
+  assert.deepEqual(names(), ['나연', '다연']);
+  change('input', '');
+  render()
+    .find(
+      (node) =>
+        node.type === 'button' && node.props.children?.[0] === '관리자 (',
+    )
+    .props.onClick();
+  assert.deepEqual(names(), ['가람', '하늘']);
+});
+
+test('borrower dialog opens on loans and refreshes names after editing', () => {
+  const invalidated = [];
+  let editing = false;
+  let closed = false;
+  const borrower = { id: 17, name: '회원' };
+  const { default: BorrowerDialog } = loadComponent(
+    'src/components/BorrowerDialog.tsx',
+    {
+      overrides: {
+        react: {
+          useState: (value) =>
+            value === false
+              ? [
+                  editing,
+                  (next) => {
+                    editing = next;
+                  },
+                ]
+              : [value, () => {}],
+        },
+        '@/components/MemberProfileForm': { default: 'Profile' },
+        '@tanstack/react-query': {
+          useQueryClient: () => ({
+            invalidateQueries: ({ queryKey }) => invalidated.push(queryKey[0]),
+          }),
+          useQuery({ queryKey, enabled }) {
+            assert.ok(queryKey.includes(17));
+            if (!enabled) return {};
+            if (queryKey[0] === 'admin-members') return { data: borrower };
+            return {
+              data: {
+                page: 1,
+                pages: 1,
+                statusCounts: { all: 1 },
+                loans: [
+                  {
+                    id: 1,
+                    title: '책 제목',
+                    regNo: 'MB000001',
+                    loanedAt: '2026-01-01',
+                    dueAt: '2026-01-15',
+                    returnedAt: '2026-01-02',
+                  },
+                ],
+              },
+            };
+          },
+        },
+      },
+    },
+  );
+  const render = () =>
+    nodes(
+      BorrowerDialog({
+        borrower,
+        onClose() {
+          closed = true;
+        },
+      }),
+    );
+  const tree = render();
+  assert.ok(tree.some((node) => node.props.children === '책 제목'));
+  tree.find((node) => node.props.children === '회원정보 수정').props.onClick();
+  const form = render().find((node) => node.type === 'Profile');
+  assert.equal(form.props.member.id, 17);
+  form.props.onChanged();
+  form.props.onClose();
+  assert.equal(closed, true);
+  assert.deepEqual(invalidated, [
+    'admin-members',
+    'admin-loans',
+    'borrower-search',
+  ]);
+});
+
+test('borrower profile, loan rows and counts filter by ID even for namesakes', async () => {
+  const calls = [];
+  const supabaseServer = createClient('https://example.supabase.co', 'test', {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: async (url, options) => {
+        calls.push(new URL(url).searchParams);
+        return options.method === 'HEAD'
+          ? new Response(null, { headers: { 'content-range': '*/0' } })
+          : Response.json([]);
+      },
+    },
+  });
+  for (const [route, field, count] of [
+    ['loans', 'user_id', 4],
+    ['members', 'id', 1],
+  ]) {
+    const { GET } = loadComponent(`src/app/api/admin/${route}/route.ts`, {
+      globals: { URL, Response },
+      overrides: {
+        '@/utils/supabase/admin': { requireAdmin: async () => ({}) },
+        '@/utils/supabase/server': { supabaseServer },
+      },
+    });
+    for (const id of ['0', '17']) {
+      calls.length = 0;
+      const response = await GET(
+        new Request('https://example.org/?memberId=' + id),
+      );
+      assert.equal(response.status, 200);
+      assert.equal(calls.length, count);
+      for (const params of calls) assert.equal(params.get(field), 'eq.' + id);
+    }
+    calls.length = 0;
+    for (const id of ['', '-1', 'abc']) {
+      const response = await GET(
+        new Request('https://example.org/?memberId=' + id),
+      );
+      assert.equal(response.status, 400);
+    }
+    assert.equal(calls.length, 0);
   }
 });
 

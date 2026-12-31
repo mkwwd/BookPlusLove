@@ -44,7 +44,7 @@ export async function GET(request: Request) {
   if (copy.status === '대여중') {
     const { data: loan, error: loanError } = await supabaseServer
       .from('loans')
-      .select('id, loaned_at, due_at, users(id, name, phone)')
+      .select('id, loaned_at, due_at, memo, users(id, name, phone)')
       .eq('book_copy_id', copy.id)
       .is('returned_at', null)
       .maybeSingle();
@@ -67,7 +67,12 @@ export async function GET(request: Request) {
       status: 'on_loan',
       copy: copyInfo,
       book,
-      loan: { id: loan.id, loanedAt: loan.loaned_at, dueAt: loan.due_at },
+      loan: {
+        id: loan.id,
+        loanedAt: loan.loaned_at,
+        dueAt: loan.due_at,
+        memo: loan.memo,
+      },
       borrower,
     });
   }
