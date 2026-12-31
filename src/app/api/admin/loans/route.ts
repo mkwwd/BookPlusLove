@@ -21,7 +21,10 @@ export async function GET(request: Request) {
     (s) => s === (params.get('status') ?? 'all'),
   );
   const search = params.get('q')?.trim() ?? '';
+  const memberId = params.get('memberId');
   if (
+    (memberId !== null &&
+      (!/^\d+$/.test(memberId) || !Number.isSafeInteger(Number(memberId)))) ||
     !period ||
     !status ||
     search.length > 200 ||
@@ -38,7 +41,7 @@ export async function GET(request: Request) {
   const today = loanDay(new Date().toISOString());
   const { column, from, until } = period;
   const listFields =
-    'id, loaned_at, due_at, returned_at, book_copies(reg_no, books(title)), users(id, name)';
+    'id, loaned_at, due_at, returned_at, memo, book_copies(reg_no, books(title)), users(id, name)';
   function query<Fields extends string>(filter: LoanStatus, fields: Fields) {
     const matches = search
       ? ',matched_copy:book_copies(books!inner()),matched_user:users()'
@@ -48,6 +51,7 @@ export async function GET(request: Request) {
       `${fields}${matches}` as Fields,
       fields === 'id' ? { head: true, count: 'exact' } : undefined,
     );
+    if (memberId !== null) result = result.eq('user_id', Number(memberId));
     if (from) result = result.gte(column, from);
     if (until) result = result.lt(column, until);
     if (column === 'returned_at' || filter === '반납완료')
@@ -122,6 +126,7 @@ export async function GET(request: Request) {
       loanedAt: row.loaned_at,
       dueAt: row.due_at,
       returnedAt: row.returned_at,
+      memo: row.memo,
     };
   });
 
@@ -175,7 +180,12 @@ export async function POST(request: Request) {
 
   const { data: loan, error: insertError } = await supabaseServer
     .from('loans')
-    .insert({ book_copy_id: bookCopyId, user_id: userId, due_at: dueAt })
+    .insert({
+      book_copy_id: bookCopyId,
+      user_id: userId,
+      due_at: dueAt,
+      memo: typeof body.memo === 'string' ? body.memo.trim() || null : null,
+    })
     .select('id, loaned_at, due_at')
     .single();
 

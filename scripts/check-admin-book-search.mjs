@@ -693,7 +693,11 @@ test('all-books selection stays pinned left and management stays pinned right', 
   const runtime = ui();
   const tree = runtime.render();
   const selectionHeader = tree.find(
-    (node) => node.type === 'th' && node.props.children === '선택',
+    (node) =>
+      node.type === 'th' &&
+      nodes(node).some(
+        (child) => child.props['aria-label'] === '현재 페이지 전체 선택',
+      ),
   );
   const selectionCell = tree.find(
     (node) =>
@@ -760,6 +764,43 @@ test('page controls use server totals and request the next 50 with an abort sign
   assert.ok(runtime.query.queryKey.includes(2));
 });
 
+test('select all tracks partial selection and only changes the displayed page', () => {
+  const runtime = ui();
+  const first = runtime.result.data.books;
+  const boxes = () =>
+    runtime
+      .render()
+      .filter((node) => node.props.type === 'checkbox')
+      .map((node) => node.props);
+  const toggle = (index, checked) =>
+    boxes()[index].onChange({ target: { checked } });
+  assert.equal(boxes().length, first.length + 1);
+  toggle(0, true);
+  assert.equal(boxes()[1].checked, true);
+  runtime.result.data.books = [2, 3].map((copyId) => ({
+    copyId,
+    regNo: 'MB00000' + copyId,
+    status: '대여가능',
+    title: 'Book',
+  }));
+  assert.equal(boxes()[0].checked, false);
+  toggle(1, true);
+  const input = {};
+  boxes()[0].ref(input);
+  assert.equal(input.indeterminate, true);
+  toggle(0, true);
+  boxes()[0].ref(input);
+  assert.equal(input.indeterminate, false);
+  assert.ok(boxes().every((box) => box.checked));
+  toggle(0, false);
+  assert.ok(boxes().every((box) => !box.checked));
+  runtime.result.data.books = first;
+  assert.ok(boxes().every((box) => box.checked));
+  runtime.result.data.books = [];
+  assert.equal(boxes()[0].disabled, true);
+  assert.equal(boxes()[0].checked, false);
+});
+
 test('the label button counts selected copies and opens their review before printing', () => {
   const runtime = ui();
   const panel = (tree) =>
@@ -770,7 +811,7 @@ test('the label button counts selected copies and opens their review before prin
         node.type === 'button' && node.props.children?.includes?.('라벨 인쇄'),
     );
   const checkbox = (tree) =>
-    tree.find((node) => node.props?.type === 'checkbox');
+    tree.find((node) => node.props?.['aria-label']?.endsWith(' 라벨 선택'));
   let tree = runtime.render();
   assert.equal(panel(tree), undefined);
   assert.equal(button(tree).props.disabled, true);

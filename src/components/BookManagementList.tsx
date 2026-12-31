@@ -717,11 +717,13 @@ export default function BookManagementList({
   );
   const scrollRef = useHorizontalWheel();
 
-  const selectCopy = (book: BookRow, checked: boolean) => {
+  const selectCopies = (copies: BookRow[], checked: boolean) => {
     setSelectedCopies((previous) => {
       const next = new Map(previous);
-      if (checked) next.set(book.copyId, book);
-      else next.delete(book.copyId);
+      for (const book of copies) {
+        if (checked) next.set(book.copyId, book);
+        else next.delete(book.copyId);
+      }
       return next;
     });
   };
@@ -807,7 +809,7 @@ export default function BookManagementList({
     ) {
       deleteBook(book.copyId, {
         onSuccess: () => {
-          selectCopy(book, false);
+          selectCopies([book], false);
           onDeleted?.();
         },
       });
@@ -830,6 +832,11 @@ export default function BookManagementList({
   const categories = categoryQuery.data ?? [];
 
   const books = data?.books ?? [];
+  const selectedOnPage = books.filter((book) =>
+    selectedCopies.has(book.copyId),
+  ).length;
+  const pageChecked = books.length > 0 && selectedOnPage === books.length;
+  const pageAction = pageChecked ? '전체 해제' : '전체 선택';
   const totalPages = data
     ? Math.max(1, Math.ceil(data.total / data.pageSize))
     : 1;
@@ -1109,8 +1116,26 @@ export default function BookManagementList({
                 <tr>
                   <th
                     scope="col"
-                    className="sticky left-0 z-10 bg-white px-3 py-3 text-center font-medium shadow-sm">
-                    선택
+                    className="sticky left-0 z-10 bg-white px-1 shadow-sm">
+                    <label
+                      title={`현재 페이지 ${pageAction}`}
+                      className="grid min-h-11 min-w-11 cursor-pointer place-items-center">
+                      <input
+                        type="checkbox"
+                        aria-label={`현재 페이지 ${pageAction}`}
+                        disabled={!books.length}
+                        checked={pageChecked}
+                        ref={(input) => {
+                          if (input)
+                            input.indeterminate =
+                              selectedOnPage > 0 && !pageChecked;
+                        }}
+                        onChange={(event) =>
+                          selectCopies(books, event.target.checked)
+                        }
+                        className="h-5 w-5 cursor-pointer accent-red-900 disabled:cursor-default"
+                      />
+                    </label>
                   </th>
                   <th className="px-5 py-3 font-medium">표지</th>
                   <th className="px-5 py-3 font-medium">등록번호</th>
@@ -1169,7 +1194,7 @@ export default function BookManagementList({
                             aria-label={`${book.regNo} 라벨 선택`}
                             checked={selectedCopies.has(book.copyId)}
                             onChange={(event) =>
-                              selectCopy(book, event.target.checked)
+                              selectCopies([book], event.target.checked)
                             }
                             className="h-5 w-5 cursor-pointer accent-red-900"
                           />
@@ -1335,7 +1360,7 @@ export default function BookManagementList({
                             type="button"
                             title="선택 해제"
                             aria-label={`${book.regNo} 선택 해제`}
-                            onClick={() => selectCopy(book, false)}
+                            onClick={() => selectCopies([book], false)}
                             className="hover:bg-petal-100 grid size-11 place-items-center rounded text-amber-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-red-900">
                             <X aria-hidden="true" className="h-4 w-4" />
                           </button>

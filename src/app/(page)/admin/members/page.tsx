@@ -3,28 +3,22 @@
 import { useState } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Church, Eye, EyeOff, Search, UserPlus } from 'lucide-react';
+import {
+  ArrowDownWideNarrow,
+  Church,
+  Eye,
+  EyeOff,
+  Search,
+  UserPlus,
+} from 'lucide-react';
 import Link from 'next/link';
 
-import EmailFields from '@/components/EmailFields';
+import BorrowerDialog from '@/components/BorrowerDialog';
+import MemberProfileForm, { type Member } from '@/components/MemberProfileForm';
 import MemberRegisterForm from '@/components/MemberRegisterForm';
 import Modal from '@/components/Modal';
-import ParishSearchModal, {
-  SelectedParish,
-} from '@/components/ParishSearchModal';
-import {
-  BIRTH_MONTHS,
-  BIRTH_YEARS,
-  formatBirthdate,
-  getDaysInMonth,
-  parseBirthdate,
-} from '@/lib/birthdate';
 import { isSyntheticEmail } from '@/lib/email';
-import {
-  formatPhoneNumber,
-  generateRandomPassword,
-  isValidPassword,
-} from '@/lib/validation';
+import { generateRandomPassword, isValidPassword } from '@/lib/validation';
 
 const ROLE_STYLE: Record<string, string> = {
   ADMIN: 'bg-red-100 text-red-800',
@@ -42,20 +36,6 @@ const DEFAULT_RESET_PASSWORD = '@0000000';
 
 const MAX_ADMIN_COUNT = 5;
 
-interface Member {
-  id: number;
-  userId: string;
-  name: string;
-  email: string;
-  phone: string;
-  birthdate: string | null;
-  address: string | null;
-  baptismalName: string | null;
-  parishName: string | null;
-  joinedAt: string;
-  role: string;
-}
-
 function displayEmail(email: string): string {
   return isSyntheticEmail(email) ? '-' : email;
 }
@@ -71,62 +51,10 @@ function MemberDetailModal({
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const [name, setName] = useState(member.name);
-  const [phone, setPhone] = useState(member.phone);
-
-  const initialEmail = isSyntheticEmail(member.email) ? '' : member.email;
-  const [emailId, setEmailId] = useState(initialEmail.split('@')[0] ?? '');
-  const [emailDomain, setEmailDomain] = useState(
-    initialEmail.split('@')[1] ?? '',
-  );
-
-  const parsedBirth = parseBirthdate(member.birthdate);
-  const [birthYear, setBirthYear] = useState(parsedBirth.year);
-  const [birthMonth, setBirthMonth] = useState(parsedBirth.month);
-  const [birthDay, setBirthDay] = useState(parsedBirth.day);
-  const daysInSelectedMonth = getDaysInMonth(birthYear, birthMonth);
-
-  const [baptismalName, setBaptismalName] = useState(
-    member.baptismalName ?? '',
-  );
-  const [address, setAddress] = useState(member.address ?? '');
-  const [parish, setParish] = useState<SelectedParish | null>(null);
-  const [isParishModalOpen, setIsParishModalOpen] = useState(false);
   const [role, setRole] = useState(member.role);
 
   const [newPassword, setNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
-
-  const {
-    mutate: save,
-    isPending: isSaving,
-    error: saveError,
-  } = useMutation({
-    mutationFn: async () => {
-      const res = await fetch(`/api/admin/members/${member.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: name.trim(),
-          phone: phone.trim(),
-          email:
-            emailId.trim() && emailDomain.trim()
-              ? `${emailId.trim()}@${emailDomain.trim()}`
-              : '',
-          birthdate: formatBirthdate(birthYear, birthMonth, birthDay),
-          baptismalName: baptismalName.trim(),
-          address: address.trim(),
-          ...(parish ? { parishId: parish.id } : {}),
-        }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? '저장에 실패했습니다.');
-    },
-    onSuccess: () => {
-      onChanged();
-      onClose();
-    },
-  });
 
   const {
     mutate: changeRole,
@@ -217,156 +145,11 @@ function MemberDetailModal({
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <p className="mb-1.5 text-sm text-amber-800">아이디</p>
-          <p className="text-base text-amber-950">{member.userId}</p>
-        </div>
-        <div>
-          <p className="mb-1.5 text-sm text-amber-800">가입일</p>
-          <p className="text-base text-amber-950">
-            {member.joinedAt.slice(0, 10)}
-          </p>
-        </div>
-
-        <div>
-          <label className="mb-1.5 block text-sm text-amber-800">이름</label>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="w-full rounded border border-amber-900/20 bg-white/50 px-3 py-2 text-base focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
-          />
-        </div>
-        <div>
-          <label className="mb-1.5 block text-sm text-amber-800">
-            전화번호
-          </label>
-          <input
-            type="tel"
-            value={phone}
-            onChange={(e) => setPhone(formatPhoneNumber(e.target.value))}
-            className="w-full rounded border border-amber-900/20 bg-white/50 px-3 py-2 text-base focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
-          />
-        </div>
-
-        <div className="sm:col-span-2">
-          <label className="mb-1.5 block text-sm text-amber-800">
-            이메일 (선택)
-          </label>
-          <EmailFields
-            autoComplete="off"
-            emailId={emailId}
-            emailDomain={emailDomain}
-            onEmailIdChange={setEmailId}
-            onEmailDomainChange={setEmailDomain}
-          />
-        </div>
-
-        <div className="sm:col-span-2">
-          <label className="mb-1.5 block text-sm text-amber-800">
-            생년월일 (선택)
-          </label>
-          <div className="flex gap-2">
-            <select
-              value={birthYear}
-              onChange={(e) => {
-                setBirthYear(e.target.value);
-                if (
-                  Number(birthDay) > getDaysInMonth(e.target.value, birthMonth)
-                ) {
-                  setBirthDay('');
-                }
-              }}
-              className="w-full rounded border border-amber-900/20 bg-white/50 px-2 py-2 text-base focus:ring-2 focus:ring-amber-900/30 focus:outline-none">
-              <option value="">년</option>
-              {BIRTH_YEARS.map((year) => (
-                <option key={year} value={year}>
-                  {year}
-                </option>
-              ))}
-            </select>
-            <select
-              value={birthMonth}
-              onChange={(e) => {
-                setBirthMonth(e.target.value);
-                if (
-                  Number(birthDay) > getDaysInMonth(birthYear, e.target.value)
-                ) {
-                  setBirthDay('');
-                }
-              }}
-              className="w-full rounded border border-amber-900/20 bg-white/50 px-2 py-2 text-base focus:ring-2 focus:ring-amber-900/30 focus:outline-none">
-              <option value="">월</option>
-              {BIRTH_MONTHS.map((month) => (
-                <option key={month} value={month}>
-                  {month}
-                </option>
-              ))}
-            </select>
-            <select
-              value={birthDay}
-              onChange={(e) => setBirthDay(e.target.value)}
-              className="w-full rounded border border-amber-900/20 bg-white/50 px-2 py-2 text-base focus:ring-2 focus:ring-amber-900/30 focus:outline-none">
-              <option value="">일</option>
-              {Array.from({ length: daysInSelectedMonth }, (_, i) => i + 1).map(
-                (day) => (
-                  <option key={day} value={day}>
-                    {day}
-                  </option>
-                ),
-              )}
-            </select>
-          </div>
-        </div>
-
-        <div>
-          <label className="mb-1.5 block text-sm text-amber-800">세례명</label>
-          <input
-            type="text"
-            value={baptismalName}
-            onChange={(e) => setBaptismalName(e.target.value)}
-            className="w-full rounded border border-amber-900/20 bg-white/50 px-3 py-2 text-base focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
-          />
-        </div>
-        <div>
-          <label className="mb-1.5 block text-sm text-amber-800">본당</label>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              readOnly
-              value={parish?.name ?? member.parishName ?? ''}
-              placeholder="변경하려면 검색"
-              className="w-full rounded border border-amber-900/20 bg-white/50 px-3 py-2 text-base placeholder:text-amber-900/40 focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => setIsParishModalOpen(true)}
-              className="hover:bg-petal-50 shrink-0 rounded border border-amber-900/20 bg-white/50 px-3 py-2 text-sm text-amber-950">
-              검색
-            </button>
-          </div>
-        </div>
-
-        <div className="sm:col-span-2">
-          <label className="mb-1.5 block text-sm text-amber-800">주소</label>
-          <input
-            type="text"
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            className="w-full rounded border border-amber-900/20 bg-white/50 px-3 py-2 text-base focus:ring-2 focus:ring-amber-900/30 focus:outline-none"
-          />
-        </div>
-      </div>
-
-      {saveError && <p className="text-sm text-red-600">{saveError.message}</p>}
-      <button
-        type="button"
-        disabled={isSaving}
-        onClick={() => save()}
-        className="block w-full rounded bg-red-900 px-5 py-2.5 text-base font-medium text-white transition hover:bg-red-800 disabled:opacity-50 sm:w-auto">
-        {isSaving ? '저장 중...' : '정보 저장'}
-      </button>
+      <MemberProfileForm
+        member={member}
+        onClose={onClose}
+        onChanged={onChanged}
+      />
 
       <div className="border-t border-amber-900/10 pt-4">
         <label className="mb-1.5 block text-base font-medium text-amber-950">
@@ -481,16 +264,6 @@ function MemberDetailModal({
           {isDeleting ? '탈퇴 처리 중...' : '회원 탈퇴(삭제)'}
         </button>
       </div>
-
-      {isParishModalOpen && (
-        <ParishSearchModal
-          onClose={() => setIsParishModalOpen(false)}
-          onSelect={(selected) => {
-            setParish(selected);
-            setIsParishModalOpen(false);
-          }}
-        />
-      )}
     </div>
   );
 }
@@ -575,7 +348,9 @@ function MembersTable({
 export default function AdminMembersPage() {
   const queryClient = useQueryClient();
   const [searchText, setSearchText] = useState('');
-  const [selectedMember, setSelectedMember] = useState<Member | null>(null);
+  const [selection, setSelection] = useState<Member | null>(null);
+  const [sort, setSort] = useState('latest');
+  const closeMember = () => setSelection(null);
   const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'admin' | 'regular'>('regular');
 
@@ -590,21 +365,26 @@ export default function AdminMembersPage() {
   });
 
   const trimmedSearch = searchText.trim();
-  const visibleMembers = members.filter(
-    (member) =>
-      !trimmedSearch ||
-      member.userId.includes(trimmedSearch) ||
-      member.name.includes(trimmedSearch) ||
-      member.email.includes(trimmedSearch),
-  );
+  const visibleMembers = members
+    .filter((member) => (member.role === 'ADMIN') === (activeTab === 'admin'))
+    .filter(
+      (member) =>
+        !trimmedSearch ||
+        member.userId.includes(trimmedSearch) ||
+        member.name.includes(trimmedSearch) ||
+        member.email.includes(trimmedSearch),
+    )
+    .sort((a, b) => {
+      if (sort === 'name') {
+        const order = a.name.localeCompare(b.name, 'ko');
+        if (order) return order;
+      }
+      const order =
+        Date.parse(a.joinedAt) - Date.parse(b.joinedAt) || a.id - b.id;
+      return sort === 'oldest' ? order : -order;
+    });
 
   const adminCount = members.filter((member) => member.role === 'ADMIN').length;
-  const adminMembers = visibleMembers.filter(
-    (member) => member.role === 'ADMIN',
-  );
-  const regularMembers = visibleMembers.filter(
-    (member) => member.role !== 'ADMIN',
-  );
 
   return (
     <div className="space-y-6">
@@ -661,35 +441,51 @@ export default function AdminMembersPage() {
         </button>
       </div>
 
-      {activeTab === 'admin' ? (
-        <MembersTable
-          members={adminMembers}
-          isLoading={isLoading}
-          emptyText="관리자가 없습니다."
-          onSelect={setSelectedMember}
-        />
-      ) : (
-        <MembersTable
-          members={regularMembers}
-          isLoading={isLoading}
-          emptyText="회원이 없습니다."
-          onSelect={setSelectedMember}
-        />
-      )}
+      <label className="flex w-fit items-center gap-2 text-amber-900">
+        <ArrowDownWideNarrow aria-hidden="true" className="size-4" />
+        정렬
+        <select
+          aria-label="회원 정렬"
+          value={sort}
+          onChange={(e) => setSort(e.target.value)}
+          className="rounded border border-amber-900/30 bg-white px-3 py-2 text-base text-amber-950 focus:ring-2 focus:ring-amber-900/20 focus:outline-none">
+          <option value="latest">최근 가입순</option>
+          <option value="oldest">오래된 가입순</option>
+          <option value="name">이름순 (가나다)</option>
+        </select>
+      </label>
 
-      {selectedMember && (
-        <Modal title="회원 상세정보" onClose={() => setSelectedMember(null)}>
-          <MemberDetailModal
-            member={selectedMember}
-            adminCount={adminCount}
-            onClose={() => setSelectedMember(null)}
-            onChanged={() => {
-              void queryClient.invalidateQueries({
-                queryKey: ['admin-members'],
-              });
-            }}
-          />
-        </Modal>
+      <MembersTable
+        members={visibleMembers}
+        isLoading={isLoading}
+        emptyText={
+          activeTab === 'admin' ? '관리자가 없습니다.' : '회원이 없습니다.'
+        }
+        onSelect={setSelection}
+      />
+
+      {selection && (
+        <BorrowerDialog
+          borrower={selection}
+          initialTab="profile"
+          onClose={closeMember}
+          memberDetails={
+            <MemberDetailModal
+              member={selection}
+              adminCount={adminCount}
+              onClose={closeMember}
+              onChanged={() => {
+                for (const key of [
+                  'admin-members',
+                  'admin-loans',
+                  'borrower-search',
+                ]) {
+                  void queryClient.invalidateQueries({ queryKey: [key] });
+                }
+              }}
+            />
+          }
+        />
       )}
 
       {isAddMemberOpen && (

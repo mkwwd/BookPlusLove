@@ -27,7 +27,10 @@ export async function PATCH(
     );
   }
 
-  const updates: { due_at: string; user_id?: number } = { due_at: dueAt };
+  const updates: { due_at: string; user_id?: number; memo?: string | null } = {
+    due_at: dueAt,
+  };
+  if (typeof body.memo === 'string') updates.memo = body.memo.trim() || null;
 
   if (body?.userId !== undefined) {
     const userId = Number(body.userId);
